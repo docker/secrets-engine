@@ -42,6 +42,7 @@ import (
 
 	"github.com/docker/secrets-engine/client"
 	"github.com/docker/secrets-engine/client/dockerhub"
+	pluginapi "github.com/docker/secrets-engine/plugin/api"
 	"github.com/docker/secrets-engine/plugin/api/resolver"
 	"github.com/docker/secrets-engine/plugin/api/resolver/v1/resolverv1rpc"
 	"github.com/docker/secrets-engine/secrets"
@@ -61,6 +62,9 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv(pluginapi.PluginLaunchedByEngineVar) != "" {
+		os.Exit(runAsPlugin())
+	}
 	if os.Getenv(helperWrapperEnv) != "" {
 		// Unset so the grandchild does not recurse into wrapper mode.
 		_ = os.Unsetenv(helperWrapperEnv)
