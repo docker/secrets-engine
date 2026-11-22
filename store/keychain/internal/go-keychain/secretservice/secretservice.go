@@ -543,6 +543,7 @@ func (s *SecretService) PromptAndWait(ctx context.Context, prompt dbus.ObjectPat
 		return nil, nil
 	}
 	if err := call(ctx, s.Obj(prompt), "failed to prompt", "org.freedesktop.Secret.Prompt.Prompt", []any{"Keyring Prompt"}); err != nil {
+		s.dismissPrompt(prompt)
 		return nil, err
 	}
 	// created once, outside the loop, so unrelated signals cannot reset it
@@ -557,7 +558,7 @@ func (s *SecretService) PromptAndWait(ctx context.Context, prompt dbus.ObjectPat
 			if signal == nil {
 				continue
 			}
-			if signal.Name != "org.freedesktop.Secret.Prompt.Completed" {
+			if signal.Name != "org.freedesktop.Secret.Prompt.Completed" || signal.Path != prompt {
 				continue
 			}
 			err = dbus.Store(signal.Body, &result.Dismissed, &result.Paths)
@@ -569,11 +570,20 @@ func (s *SecretService) PromptAndWait(ctx context.Context, prompt dbus.ObjectPat
 			}
 			return &result.Paths, nil
 		case <-ctx.Done():
+			s.dismissPrompt(prompt)
 			return nil, fmt.Errorf("prompt aborted: %w", ctx.Err())
 		case <-timeout:
+			s.dismissPrompt(prompt)
 			return nil, errors.New("prompt timed out")
 		}
 	}
+}
+
+// dismissPrompt closes a prompt the caller stopped waiting for. The backend
+// keeps a prompt until it completes or its connection closes, and the
+// connection outlives the operation.
+func (s *SecretService) dismissPrompt(prompt dbus.ObjectPath) {
+	_ = call(context.Background(), s.Obj(prompt), "failed to dismiss prompt", "org.freedesktop.Secret.Prompt.Dismiss", nil)
 }
 
 // SetItemSecret replaces an existing item's secret value in place via

@@ -64,6 +64,31 @@ daemon whether the Secret Service is registered and never touches your stored
 secrets. On macOS and Windows the check is a no-op (and `ctx` is unused). See
 [../docs/keychain/design.md](../docs/keychain/design.md) for details.
 
+### Connections (Linux)
+
+A store dials one D-Bus connection to the Secret Service on its first operation,
+negotiates one session on it, and reuses both for every later operation. The
+Secret Service specification binds a session to its connection and treats more
+than one session per client as unnecessary; libsecret, the reference client,
+keeps one of each per process. Reusing the connection keeps the backend's view
+of the client stable, so per-client access decisions (KeePassXC's "remember this
+application", for example) apply to the whole run instead of one call, and
+avoids connection setup, session negotiation and teardown on every call.
+
+The connection closes on its own after 30 seconds without an operation, and the
+next operation dials again, so a store that is never closed holds no connection
+for long. A store also exposes `Close() error` on Linux to release the connection
+at once. An operation that fails because the connection went stale, for example
+after the Secret Service daemon restarted, is retried once on a fresh connection.
+An operation whose connection broke while a call was in flight is not retried,
+because the service may already have applied it; the error is returned and the
+next operation dials again.
+
+A store serializes its operations on the connection. An operation that waits
+behind another one stops waiting when its `ctx` is done. The factory, the methods
+of a `Secret` and a `Filter` pattern run outside that serialization, so they may
+call the same store.
+
 ### Locked collections (Linux)
 
 A reachable keychain can still hold a locked collection. This is the default

@@ -20,9 +20,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	dbus "github.com/godbus/dbus/v5"
@@ -75,12 +78,31 @@ type fakeService struct {
 	unlockCalls          int
 	unlockErr            error
 
+	// defaultAlias, when set, is the only collection and the target of the
+	// default alias, so the store falls back from login to it. collectionsErrs
+	// are returned by Collections, one per call. createCollections records the
+	// collection of each CreateItem.
+	defaultAlias      dbus.ObjectPath
+	collectionsErrs   []error
+	createCollections []dbus.ObjectPath
+
 	// locked is returned by IsLocked.
 	locked bool
 
 	lastUnlockPaths []dbus.ObjectPath
 
 	calls []string
+	// searchErrs are returned by SearchCollection, one per call, before it
+	// returns items again; closedSessions counts CloseSession calls.
+	searchErrs     []error
+	closedSessions int
+
+	// deleteLostReply, when set, is returned once by DeleteItem after the
+	// delete is applied, as when the connection drops before the reply
+	// arrives. SearchCollection then returns recreated, the item another
+	// client stored in the meantime.
+	deleteLostReply error
+	recreated       []dbus.ObjectPath
 
 	// availableErr, when set, is returned by Available so a test can drive the
 	// eager-probe failure paths in New. The zero value (nil) reports the backend
@@ -109,10 +131,21 @@ func lockedErr(op string) error {
 
 func (f *fakeService) Collections(context.Context) ([]dbus.ObjectPath, error) {
 	f.calls = append(f.calls, "Collections")
+	if len(f.collectionsErrs) > 0 {
+		err := f.collectionsErrs[0]
+		f.collectionsErrs = f.collectionsErrs[1:]
+		return nil, err
+	}
+	if f.defaultAlias != "" {
+		return []dbus.ObjectPath{f.defaultAlias}, nil
+	}
 	return []dbus.ObjectPath{loginKeychainObjectPath}, nil
 }
 
 func (f *fakeService) ReadAlias(context.Context, string) (dbus.ObjectPath, error) {
+	if f.defaultAlias != "" {
+		return f.defaultAlias, nil
+	}
 	return loginKeychainObjectPath, nil
 }
 
@@ -126,7 +159,7 @@ func (f *fakeService) OpenSession(context.Context, kc.AuthenticationMode) (*kc.S
 	// lets the Save path run end-to-end against the fake.
 	return &kc.Session{Mode: kc.AuthenticationInsecurePlain}, nil
 }
-func (f *fakeService) CloseSession(*kc.Session) {}
+func (f *fakeService) CloseSession(*kc.Session) { f.closedSessions++ }
 func (f *fakeService) Unlock(_ context.Context, items []dbus.ObjectPath) error {
 	f.unlockCalls++
 	f.lastUnlockPaths = items
@@ -134,11 +167,17 @@ func (f *fakeService) Unlock(_ context.Context, items []dbus.ObjectPath) error {
 }
 
 func (f *fakeService) SearchCollection(context.Context, dbus.ObjectPath, kc.Attributes) ([]dbus.ObjectPath, error) {
+	if len(f.searchErrs) > 0 {
+		err := f.searchErrs[0]
+		f.searchErrs = f.searchErrs[1:]
+		return nil, err
+	}
 	return f.items, nil
 }
 
-func (f *fakeService) CreateItem(context.Context, dbus.ObjectPath, map[string]dbus.Variant, kc.Secret, kc.ReplaceBehavior) (dbus.ObjectPath, error) {
+func (f *fakeService) CreateItem(_ context.Context, collection dbus.ObjectPath, _ map[string]dbus.Variant, _ kc.Secret, _ kc.ReplaceBehavior) (dbus.ObjectPath, error) {
 	f.createCalls++
+	f.createCollections = append(f.createCollections, collection)
 	if f.createCalls <= f.createItemLockedErrs {
 		return "", lockedErr("create item")
 	}
@@ -151,11 +190,16 @@ func (f *fakeService) DeleteItem(_ context.Context, item dbus.ObjectPath) error 
 		return lockedErr("delete item")
 	}
 	f.deletedItems = append(f.deletedItems, item)
+	if err := f.deleteLostReply; err != nil {
+		f.deleteLostReply = nil
+		f.items = f.recreated
+		return fmt.Errorf("failed to delete item: %w", err)
+	}
 	return nil
 }
 
 func (f *fakeService) GetAttributes(context.Context, dbus.ObjectPath) (kc.Attributes, error) {
-	return f.attributes, nil
+	return maps.Clone(f.attributes), nil
 }
 
 func (f *fakeService) GetSecret(context.Context, dbus.ObjectPath, kc.Session) ([]byte, error) {
@@ -257,32 +301,294 @@ func TestKeychainGetAllMetadataEmpty(t *testing.T) {
 // newService and must Close it. Driving the store through a fake lets us assert
 // the contract directly — every opened connection is closed — instead of
 // counting host file descriptors.
-func TestKeychainClosesEveryConnection(t *testing.T) {
-	fake := &fakeService{} // no items -> Get returns ErrNotFound
-	withFakeService(t, fake)
-
-	ks := setupKeychain(t, nil)
-	missing := secrets.MustParseID("com.test.test/test/missing")
-
-	// New eagerly probes the backend in ensureAvailable, which dials and closes
-	// one connection through the same seam. Assert it dialed exactly one and
-	// balanced it (a plain opened==closed check would also pass if the probe
-	// never dialed at all), then reset the counters so the loop below measures
-	// only the per-operation connections.
+// probeReset resets the fake's connection counters after New's eager probe,
+// which dials and closes one connection of its own, so a test measures only the
+// connections the store's operations use.
+func probeReset(t *testing.T, fake *fakeService) {
+	t.Helper()
 	require.Equal(t, int64(1), fake.opened.Load(), "the eager probe must dial exactly one connection")
 	require.Equal(t, fake.opened.Load(), fake.closed.Load(), "the eager probe must close its own connection")
 	fake.opened.Store(0)
 	fake.closed.Store(0)
+}
+
+// TestKeychainReusesOneConnection asserts a store dials one connection and one
+// session for any number of operations, and that Close releases both and a
+// later operation dials again.
+func TestKeychainReusesOneConnection(t *testing.T) {
+	fake := &fakeService{} // no items -> Get returns ErrNotFound
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+	missing := secrets.MustParseID("com.test.test/test/missing")
 
 	const iterations = 30
 	for range iterations {
 		_, err := ks.Get(t.Context(), missing)
 		require.ErrorIs(t, err, secrets.ErrNotFound)
 	}
+	_, err := ks.GetAllMetadata(t.Context())
+	require.NoError(t, err)
 
-	opened, closed := fake.opened.Load(), fake.closed.Load()
-	require.Equal(t, int64(iterations), opened)
-	assert.Equal(t, opened, closed, "every opened connection must be closed")
+	assert.Equal(t, int64(1), fake.opened.Load(), "every operation must share the first connection")
+	assert.Equal(t, int64(0), fake.closed.Load())
+	assert.Equal(t, []string{"Collections", "OpenSession"}, fake.calls, "one session, opened once")
+
+	closer, ok := ks.(interface{ Close() error })
+	require.True(t, ok, "the Linux store must expose Close")
+	require.NoError(t, closer.Close())
+	assert.Equal(t, int64(1), fake.closed.Load(), "Close must release the connection")
+	assert.Equal(t, 1, fake.closedSessions, "Close must release the session before the connection")
+
+	_, err = ks.Get(t.Context(), missing)
+	require.ErrorIs(t, err, secrets.ErrNotFound)
+	assert.Equal(t, int64(2), fake.opened.Load(), "an operation after Close must dial again")
+}
+
+// TestKeychainRedialsStaleConnection asserts an operation that fails because
+// the secret service no longer knows the connection is retried once on a fresh
+// connection, and that a second stale failure is returned rather than retried.
+func TestKeychainRedialsStaleConnection(t *testing.T) {
+	stale := dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown"}
+	fake := &fakeService{searchErrs: []error{stale}}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+	missing := secrets.MustParseID("com.test.test/test/missing")
+
+	_, err := ks.Get(t.Context(), missing)
+	require.ErrorIs(t, err, secrets.ErrNotFound, "the retry on a fresh connection must succeed")
+	assert.Equal(t, int64(2), fake.opened.Load(), "one redial")
+	assert.Equal(t, int64(1), fake.closed.Load(), "the stale connection must be closed")
+
+	fake.searchErrs = []error{stale, stale}
+	_, err = ks.Get(t.Context(), missing)
+	var dbusErr dbus.Error
+	require.ErrorAs(t, err, &dbusErr)
+	assert.Equal(t, stale.Name, dbusErr.Name, "a stale error on the fresh connection is returned")
+	assert.Equal(t, int64(3), fake.opened.Load(), "only one redial per operation")
+	assert.Equal(t, int64(3), fake.closed.Load(), "a connection that failed stale must not stay cached")
+}
+
+// TestKeychainDeleteDoesNotReplayLostReply asserts a Delete whose reply was lost
+// returns the transport error instead of running again, where it would delete
+// an item another client stored after the first delete took effect.
+func TestKeychainDeleteDoesNotReplayLostReply(t *testing.T) {
+	fake := &fakeService{
+		items:           []dbus.ObjectPath{"/original"},
+		deleteLostReply: io.EOF,
+		recreated:       []dbus.ObjectPath{"/replacement"},
+	}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+
+	err := ks.Delete(t.Context(), secrets.MustParseID("com.test.test/test/bob"))
+	require.ErrorIs(t, err, io.EOF, "the outcome is unknown, so the caller must see the error")
+	require.Equal(t, []dbus.ObjectPath{"/original"}, fake.deletedItems, "the replacement must survive")
+	require.Equal(t, int64(1), fake.closed.Load(), "the broken connection must still be dropped")
+}
+
+// TestKeychainClosesIdleConnection asserts a store that no one closes releases
+// its connection after idleTimeout, and dials again on the next operation.
+func TestKeychainClosesIdleConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := &fakeService{}
+		withFakeService(t, fake)
+
+		ks := setupKeychain(t, nil)
+		probeReset(t, fake)
+		missing := secrets.MustParseID("com.test.test/test/missing")
+
+		_, err := ks.Get(t.Context(), missing)
+		require.ErrorIs(t, err, secrets.ErrNotFound)
+		time.Sleep(idleTimeout / 2)
+		synctest.Wait()
+		assert.Equal(t, int64(0), fake.closed.Load(), "an operation within the idle period keeps the connection")
+
+		_, err = ks.Get(t.Context(), missing)
+		require.ErrorIs(t, err, secrets.ErrNotFound)
+		time.Sleep(idleTimeout / 2)
+		synctest.Wait()
+		assert.Equal(t, int64(0), fake.closed.Load(), "the second operation must rearm the idle timer")
+
+		time.Sleep(idleTimeout / 2)
+		synctest.Wait()
+		assert.Equal(t, int64(1), fake.closed.Load(), "the idle connection must be closed")
+		assert.Equal(t, 1, fake.closedSessions)
+
+		_, err = ks.Get(t.Context(), missing)
+		require.ErrorIs(t, err, secrets.ErrNotFound)
+		assert.Equal(t, int64(2), fake.opened.Load(), "the next operation must dial again")
+	})
+}
+
+type reentrantPattern struct {
+	secrets.Pattern
+	reenter func()
+}
+
+func (p reentrantPattern) Match(id secrets.ID) bool {
+	p.reenter()
+	return p.Pattern.Match(id)
+}
+
+type reentrantSecret struct {
+	*mocks.MockCredential
+	reenter func()
+}
+
+func (s reentrantSecret) Metadata() map[string]string {
+	s.reenter()
+	return s.MockCredential.Metadata()
+}
+
+func (s reentrantSecret) SetMetadata(attributes map[string]string) error {
+	s.reenter()
+	return s.MockCredential.SetMetadata(attributes)
+}
+
+func (s reentrantSecret) Unmarshal(data []byte) error {
+	s.reenter()
+	return s.MockCredential.Unmarshal(data)
+}
+
+// TestKeychainCallbacksMayReenterStore asserts caller-supplied code (the
+// factory, the Secret methods and the Filter pattern) can call back into the
+// store. Each callback probes the store's lock with TryLock before it
+// re-enters, so a regression fails the test instead of deadlocking it.
+func TestKeychainCallbacksMayReenterStore(t *testing.T) {
+	id := secrets.MustParseID("com.test.test/test/bob")
+	ops := map[string]func(ks secrets.Store, reenter func()) error{
+		"get": func(ks secrets.Store, _ func()) error {
+			_, err := ks.Get(t.Context(), id)
+			return err
+		},
+		"get all metadata": func(ks secrets.Store, _ func()) error {
+			_, err := ks.GetAllMetadata(t.Context())
+			return err
+		},
+		"filter": func(ks secrets.Store, reenter func()) error {
+			_, err := ks.Filter(t.Context(), reentrantPattern{secrets.MustParsePattern("**"), reenter})
+			return err
+		},
+		"save": func(ks secrets.Store, reenter func()) error {
+			return ks.Save(t.Context(), id, reentrantSecret{&mocks.MockCredential{Username: "bob", Password: "bob-password"}, reenter})
+		},
+	}
+	for name, op := range ops {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeService{
+				items:      []dbus.ObjectPath{"/org/freedesktop/secrets/collection/login/1"},
+				attributes: kc.Attributes{"id": id.String()},
+			}
+			withFakeService(t, fake)
+
+			var ks secrets.Store
+			var callbacks, lockHeld int
+			reenter := func() {
+				callbacks++
+				mu := &ks.(*keychainStore[secrets.Secret]).conn.mu
+				if !mu.TryLock() {
+					lockHeld++
+					return
+				}
+				mu.Unlock()
+				require.NoError(t, ks.Delete(t.Context(), id))
+			}
+			ks = setupKeychain(t, func(context.Context, secrets.ID) secrets.Secret {
+				reenter()
+				return reentrantSecret{&mocks.MockCredential{}, reenter}
+			})
+
+			require.NoError(t, op(ks, reenter))
+			require.Positive(t, callbacks, "the operation must run caller code")
+			require.Zero(t, lockHeld, "caller code ran while the store held its connection lock")
+			require.Equal(t, callbacks, fake.deleteCalls, "every callback must complete its re-entrant Delete")
+		})
+	}
+}
+
+type eofSecret struct{ mocks.MockCredential }
+
+func (*eofSecret) Unmarshal([]byte) error { return io.EOF }
+
+// TestKeychainDecodeErrorIsNotStaleConnection asserts an error from the
+// caller's Unmarshal that looks like a transport error is returned as is: the
+// store keeps its connection and reads the item once.
+func TestKeychainDecodeErrorIsNotStaleConnection(t *testing.T) {
+	id := secrets.MustParseID("com.test.test/test/bob")
+	ops := map[string]func(secrets.Store) error{
+		"get": func(ks secrets.Store) error {
+			_, err := ks.Get(t.Context(), id)
+			return err
+		},
+		"filter": func(ks secrets.Store) error {
+			_, err := ks.Filter(t.Context(), secrets.MustParsePattern("**"))
+			return err
+		},
+	}
+	for name, op := range ops {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeService{
+				items:      []dbus.ObjectPath{"/org/freedesktop/secrets/collection/login/1"},
+				attributes: kc.Attributes{"id": id.String()},
+			}
+			withFakeService(t, fake)
+
+			ks := setupKeychain(t, func(context.Context, secrets.ID) secrets.Secret { return &eofSecret{} })
+			probeReset(t, fake)
+
+			require.ErrorIs(t, op(ks), io.EOF)
+			require.Equal(t, 1, fake.getSecretCalls, "a decode error must not trigger a second backend read")
+			require.Equal(t, int64(1), fake.opened.Load(), "a decode error must not trigger a redial")
+			require.Zero(t, fake.closed.Load(), "a decode error must not drop the connection")
+		})
+	}
+}
+
+// TestKeychainFollowsMovedDefaultAlias asserts a store on a host without the
+// login collection resolves the default alias for every operation, so a save
+// after the alias moved lands in the new collection, on the same connection.
+func TestKeychainFollowsMovedDefaultAlias(t *testing.T) {
+	fake := &fakeService{defaultAlias: "/old"}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+	id := secrets.MustParseID("com.test.test/test/bob")
+	creds := &mocks.MockCredential{Username: "bob", Password: "bob-password"}
+
+	require.NoError(t, ks.Save(t.Context(), id, creds))
+	fake.defaultAlias = "/new"
+	require.NoError(t, ks.Save(t.Context(), id, creds))
+
+	require.Equal(t, []dbus.ObjectPath{"/old", "/new"}, fake.createCollections)
+	require.Equal(t, int64(1), fake.opened.Load(), "following the alias must keep the connection")
+	require.Zero(t, fake.closedSessions)
+}
+
+// TestKeychainRedialsWhenAliasLookupIsStale asserts a stale connection found
+// while resolving the default alias is replaced instead of failing the
+// operation.
+func TestKeychainRedialsWhenAliasLookupIsStale(t *testing.T) {
+	fake := &fakeService{defaultAlias: "/old"}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+	id := secrets.MustParseID("com.test.test/test/bob")
+	creds := &mocks.MockCredential{Username: "bob", Password: "bob-password"}
+
+	require.NoError(t, ks.Save(t.Context(), id, creds))
+	fake.collectionsErrs = []error{dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown"}}
+	require.NoError(t, ks.Save(t.Context(), id, creds))
+
+	require.Equal(t, int64(2), fake.opened.Load(), "one redial")
+	require.Equal(t, int64(1), fake.closed.Load(), "the stale connection must be closed")
 }
 
 // TestKeychainSaveCreatesWhenAbsent asserts Save mints a new item only when the
