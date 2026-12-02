@@ -115,7 +115,7 @@ func WithLogger(ctx context.Context, logger Logger) context.Context {
 }
 
 // FromContext retrieves the current logger from the context. If no logger is
-// available, a new default logger gets returned.
+// available, it returns an error.
 func FromContext(ctx context.Context) (Logger, error) {
 	if logger, ok := ctx.Value(loggerKey{}).(Logger); ok {
 		return logger, nil
