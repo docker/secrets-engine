@@ -26,3 +26,15 @@ To sign off commits you already made, run
 ## AI-assisted contributions
 
 AI-assisted issues and pull requests must follow the [AI usage policy](AI_POLICY.md).
+
+## Local checks
+
+Before opening a pull request, run the same checks that CI runs:
+
+```console
+make format       # format the code
+make lint         # go mod tidy check and golangci-lint (linux, darwin, windows)
+make unit-tests   # unit tests with the race detector
+```
+
+`make format` and `make lint` run inside Docker, so Docker must be running.
