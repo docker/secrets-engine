@@ -1,0 +1,33 @@
+name: AI Review
+on:
+  pull_request:
+permissions:
+  contents: read
+  pull-requests: write
+  models: read
+jobs:
+  review:
+    name: AI review
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+      - name: Prepare prompt with the diff
+        run: |
+          {
+            echo "Review this pull request diff of a Go project that handles secrets."
+            echo "List possible bugs and security risks in short bullet points. Do not approve or reject."
+            echo
+            git diff "origin/${{ github.base_ref }}...HEAD" | head -c 20000
+          } > prompt.txt
+      - name: Ask GitHub Models
+        id: ai
+        uses: actions/ai-inference@b81b2afb8390ee6839b494a404766bef6493c7d9 # v1.2.8
+        with:
+          prompt-file: prompt.txt
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESPONSE_FILE: ${{ steps.ai.outputs.response-file }}
+        run: gh pr comment "${{ github.event.pull_request.number }}" --body-file "$RESPONSE_FILE"
