@@ -7,7 +7,7 @@ Releases are cut with the helper in [`x/release`](../x/release):
 
 ```sh
 # from the repository root
-go run ./x/release bump <module>
+go run ./x/release <module>
 ```
 
 By default this performs a patch release and propagates the bump to internal
@@ -54,7 +54,7 @@ Always release from an up-to-date checkout of the default branch:
 ```sh
 git checkout main
 git pull --ff-only
-go run ./x/release bump <module>
+go run ./x/release <module>
 ```
 
 The `--dry` and `--skip-git` modes skip this check, since they do not create

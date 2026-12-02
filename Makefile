@@ -128,11 +128,11 @@ define HELP_BUMP
 Usage: make bump MOD=<module>
 
 Examples:
-  make bump MOD=engine
+  make bump MOD=client
 
 Alternatively, run the go release helper directly:
   go run ./x/release --help
-  go run ./x/release --dry engine
+  go run ./x/release --dry client
 
 endef
 export HELP_BUMP
