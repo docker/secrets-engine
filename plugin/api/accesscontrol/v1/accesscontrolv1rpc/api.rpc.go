@@ -18,19 +18,14 @@ const (
 )
 
 const (
-	// AccessControlServiceCheckAccessProcedure is the fully-qualified name of the AccessControlService's CheckAccess RPC.
-	AccessControlServiceCheckAccessProcedure = "/accesscontrol.v1.AccessControlService/CheckAccess"
 	// AccessControlServiceAuthorizeProcedure is the fully-qualified name of the AccessControlService's Authorize RPC.
 	AccessControlServiceAuthorizeProcedure = "/accesscontrol.v1.AccessControlService/Authorize"
 )
 
 // AccessControlServiceClient is a client for the accesscontrol.v1.AccessControlService service.
 type AccessControlServiceClient interface {
-	// Decides whether the requester may resolve the queried secrets.
-	// Called for every GetSecrets request.
-	CheckAccess(context.Context, *v1.CheckAccessRequest) (*v1.CheckAccessResponse, error)
-	// Preflight: authorizes the requester ahead of use, valid until the
-	// returned expiry.
+	// Decides whether the requester may perform the requested operation. The
+	// decision is valid until the returned expiry.
 	Authorize(context.Context, *v1.AuthorizeRequest) (*v1.AuthorizeResponse, error)
 }
 
@@ -43,21 +38,14 @@ type accessControlServiceClient struct {
 	client *rpc.Client
 }
 
-func (c *accessControlServiceClient) CheckAccess(ctx context.Context, req *v1.CheckAccessRequest) (*v1.CheckAccessResponse, error) {
-	return rpc.CallUnary[v1.CheckAccessResponse](ctx, c.client, AccessControlServiceCheckAccessProcedure, req)
-}
-
 func (c *accessControlServiceClient) Authorize(ctx context.Context, req *v1.AuthorizeRequest) (*v1.AuthorizeResponse, error) {
 	return rpc.CallUnary[v1.AuthorizeResponse](ctx, c.client, AccessControlServiceAuthorizeProcedure, req)
 }
 
 // AccessControlServiceHandler is an implementation of the accesscontrol.v1.AccessControlService service.
 type AccessControlServiceHandler interface {
-	// Decides whether the requester may resolve the queried secrets.
-	// Called for every GetSecrets request.
-	CheckAccess(context.Context, *v1.CheckAccessRequest) (*v1.CheckAccessResponse, error)
-	// Preflight: authorizes the requester ahead of use, valid until the
-	// returned expiry.
+	// Decides whether the requester may perform the requested operation. The
+	// decision is valid until the returned expiry.
 	Authorize(context.Context, *v1.AuthorizeRequest) (*v1.AuthorizeResponse, error)
 }
 
@@ -65,17 +53,12 @@ type AccessControlServiceHandler interface {
 // It returns the path on which to mount the handler, and the handler itself.
 func NewAccessControlServiceHandler(svc AccessControlServiceHandler, opts ...rpc.HandlerOption) (string, http.Handler) {
 	return rpc.NewServiceHandler(AccessControlServiceName,
-		rpc.NewUnaryHandler(AccessControlServiceCheckAccessProcedure, svc.CheckAccess, opts...),
 		rpc.NewUnaryHandler(AccessControlServiceAuthorizeProcedure, svc.Authorize, opts...),
 	)
 }
 
 // UnimplementedAccessControlServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAccessControlServiceHandler struct{}
-
-func (UnimplementedAccessControlServiceHandler) CheckAccess(context.Context, *v1.CheckAccessRequest) (*v1.CheckAccessResponse, error) {
-	return nil, rpc.NewError(rpc.CodeUnimplemented, errors.New("accesscontrol.v1.AccessControlService.CheckAccess is not implemented"))
-}
 
 func (UnimplementedAccessControlServiceHandler) Authorize(context.Context, *v1.AuthorizeRequest) (*v1.AuthorizeResponse, error) {
 	return nil, rpc.NewError(rpc.CodeUnimplemented, errors.New("accesscontrol.v1.AccessControlService.Authorize is not implemented"))

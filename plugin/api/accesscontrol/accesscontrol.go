@@ -22,14 +22,7 @@ import (
 )
 
 type AccessControl interface {
-	CheckAccess(ctx context.Context, req CheckAccessRequest) (bool, error)
 	Authorize(ctx context.Context, req AuthorizeRequest) (resolver.AuthorizeResponse, error)
-}
-
-type CheckAccessRequest struct {
-	secrets.Pattern
-	ProcessInfo
-	SigningInfo
 }
 
 type AuthorizeRequest struct {

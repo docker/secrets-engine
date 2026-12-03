@@ -31,18 +31,11 @@ import (
 
 type stubAccessControl struct {
 	called  bool
-	req     CheckAccessRequest
 	allowed bool
 	err     error
 
 	authReq AuthorizeRequest
 	expiry  time.Time
-}
-
-func (s *stubAccessControl) CheckAccess(_ context.Context, req CheckAccessRequest) (bool, error) {
-	s.called = true
-	s.req = req
-	return s.allowed, s.err
 }
 
 func (s *stubAccessControl) Authorize(_ context.Context, req AuthorizeRequest) (resolver.AuthorizeResponse, error) {
@@ -51,46 +44,14 @@ func (s *stubAccessControl) Authorize(_ context.Context, req AuthorizeRequest) (
 	return resolver.AuthorizeResponse{Expiry: s.expiry, Allow: s.allowed}, s.err
 }
 
-func TestCheckAccess(t *testing.T) {
-	t.Parallel()
-
-	t.Run("rejects a missing pattern", func(t *testing.T) {
-		ac := &stubAccessControl{allowed: true}
-		svc := NewAccessControlHandler(ac)
-
-		req := accesscontrolv1.CheckAccessRequest_builder{
-			Requester: accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
-		}.Build()
-
-		_, err := svc.CheckAccess(t.Context(), req)
-		require.Error(t, err)
-		assert.Equal(t, rpc.CodeInvalidArgument, rpc.CodeOf(err))
-		assert.ErrorContains(t, err, "invalid pattern")
-		assert.False(t, ac.called, "access control must not run without a pattern")
-	})
-
-	t.Run("forwards the pattern", func(t *testing.T) {
-		ac := &stubAccessControl{allowed: true}
-		svc := NewAccessControlHandler(ac)
-
-		req := accesscontrolv1.CheckAccessRequest_builder{
-			Pattern:   proto.String("docker/auth/hub/joe"),
-			Requester: accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
-		}.Build()
-
-		resp, err := svc.CheckAccess(t.Context(), req)
-		require.NoError(t, err)
-		assert.Equal(t, accesscontrolv1.Decision_DECISION_ALLOW, resp.GetDecision())
-
-		require.True(t, ac.called)
-		assert.Equal(t, "docker/auth/hub/joe", ac.req.String())
-	})
+func getSecrets(patterns ...string) *accesscontrolv1.GetSecretsOperation {
+	return accesscontrolv1.GetSecretsOperation_builder{Patterns: patterns}.Build()
 }
 
 func TestAuthorize(t *testing.T) {
 	t.Parallel()
 
-	t.Run("requires at least one pattern", func(t *testing.T) {
+	t.Run("requires an operation", func(t *testing.T) {
 		ac := &stubAccessControl{}
 		svc := NewAccessControlHandler(ac)
 
@@ -101,8 +62,41 @@ func TestAuthorize(t *testing.T) {
 		_, err := svc.Authorize(t.Context(), req)
 		require.Error(t, err)
 		assert.Equal(t, rpc.CodeInvalidArgument, rpc.CodeOf(err))
+		assert.ErrorContains(t, err, "missing or unsupported operation")
+		assert.False(t, ac.called, "access control must not run without an operation")
+	})
+
+	t.Run("requires at least one pattern", func(t *testing.T) {
+		ac := &stubAccessControl{}
+		svc := NewAccessControlHandler(ac)
+
+		req := accesscontrolv1.AuthorizeRequest_builder{
+			GetSecrets: getSecrets(),
+			Requester:  accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
+		}.Build()
+		require.True(t, req.HasGetSecrets())
+
+		_, err := svc.Authorize(t.Context(), req)
+		require.Error(t, err)
+		assert.Equal(t, rpc.CodeInvalidArgument, rpc.CodeOf(err))
 		assert.ErrorContains(t, err, "at least one pattern is required")
 		assert.False(t, ac.called, "access control must not run without a pattern")
+	})
+
+	t.Run("rejects an invalid pattern", func(t *testing.T) {
+		ac := &stubAccessControl{allowed: true}
+		svc := NewAccessControlHandler(ac)
+
+		req := accesscontrolv1.AuthorizeRequest_builder{
+			GetSecrets: getSecrets("docker/auth/hub/joe", ""),
+			Requester:  accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
+		}.Build()
+
+		_, err := svc.Authorize(t.Context(), req)
+		require.Error(t, err)
+		assert.Equal(t, rpc.CodeInvalidArgument, rpc.CodeOf(err))
+		assert.ErrorContains(t, err, "invalid pattern")
+		assert.False(t, ac.called, "access control must not run with an invalid pattern")
 	})
 
 	t.Run("forwards all patterns", func(t *testing.T) {
@@ -111,8 +105,8 @@ func TestAuthorize(t *testing.T) {
 		svc := NewAccessControlHandler(ac)
 
 		req := accesscontrolv1.AuthorizeRequest_builder{
-			Patterns:  []string{"docker/auth/hub/joe", "acme/api-token"},
-			Requester: accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
+			GetSecrets: getSecrets("docker/auth/hub/joe", "acme/api-token"),
+			Requester:  accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
 		}.Build()
 
 		resp, err := svc.Authorize(t.Context(), req)
@@ -131,8 +125,8 @@ func TestAuthorize(t *testing.T) {
 		svc := NewAccessControlHandler(ac)
 
 		req := accesscontrolv1.AuthorizeRequest_builder{
-			Patterns:  []string{"docker/auth/hub/joe"},
-			Requester: accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
+			GetSecrets: getSecrets("docker/auth/hub/joe"),
+			Requester:  accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
 		}.Build()
 
 		resp, err := svc.Authorize(t.Context(), req)
@@ -145,8 +139,8 @@ func TestAuthorize(t *testing.T) {
 		svc := NewAccessControlHandler(ac)
 
 		req := accesscontrolv1.AuthorizeRequest_builder{
-			Patterns:  []string{"docker/auth/hub/joe"},
-			Requester: accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
+			GetSecrets: getSecrets("docker/auth/hub/joe"),
+			Requester:  accesscontrolv1.Requester_builder{Pid: proto.Int32(42)}.Build(),
 		}.Build()
 
 		_, err := svc.Authorize(t.Context(), req)
