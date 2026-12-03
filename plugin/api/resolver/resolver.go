@@ -25,6 +25,7 @@ import (
 
 	clientresolver "github.com/docker/secrets-engine/client/api/resolver"
 	resolverv1 "github.com/docker/secrets-engine/client/api/resolver/v1"
+	"github.com/docker/secrets-engine/plugin/api/internal/parse"
 	"github.com/docker/secrets-engine/plugin/api/resolver/v1/resolverv1rpc"
 	"github.com/docker/secrets-engine/plugin/rpc"
 	"github.com/docker/secrets-engine/secrets"
@@ -131,16 +132,9 @@ func NewAuthorizerHandler(a clientresolver.Authorizer) resolverv1rpc.AuthorizerS
 
 func (s authorizerService) Authorize(ctx context.Context, req *resolverv1.AuthorizeRequest) (*resolverv1.AuthorizeResponse, error) {
 	msgPatterns := req.GetPatterns()
-	if len(msgPatterns) == 0 {
-		return nil, rpc.NewError(rpc.CodeInvalidArgument, errors.New("at least one pattern is required"))
-	}
-	patterns := make([]secrets.Pattern, 0, len(msgPatterns))
-	for _, msgPattern := range msgPatterns {
-		pattern, err := secrets.ParsePattern(msgPattern)
-		if err != nil {
-			return nil, rpc.NewError(rpc.CodeInvalidArgument, fmt.Errorf("invalid pattern %q: %w", msgPattern, err))
-		}
-		patterns = append(patterns, pattern)
+	patterns, err := parse.Patterns(msgPatterns)
+	if err != nil {
+		return nil, err
 	}
 
 	resp, err := s.authorizer.Authorize(ctx, patterns...)

@@ -23,6 +23,7 @@ import (
 
 	accesscontrolv1 "github.com/docker/secrets-engine/plugin/api/accesscontrol/v1"
 	"github.com/docker/secrets-engine/plugin/api/accesscontrol/v1/accesscontrolv1rpc"
+	"github.com/docker/secrets-engine/plugin/api/internal/parse"
 	"github.com/docker/secrets-engine/plugin/rpc"
 	"github.com/docker/secrets-engine/secrets"
 )
@@ -39,44 +40,12 @@ func NewAccessControlHandler(acm AccessControl) accesscontrolv1rpc.AccessControl
 	return &accessControlService{ac: acm}
 }
 
-func (s *accessControlService) CheckAccess(ctx context.Context, msg *accesscontrolv1.CheckAccessRequest) (*accesscontrolv1.CheckAccessResponse, error) {
-	msgPattern := msg.GetPattern()
-	pattern, err := secrets.ParsePattern(msgPattern)
-	if err != nil {
-		return nil, rpc.NewError(rpc.CodeInvalidArgument, fmt.Errorf("invalid pattern %q: %w", msgPattern, err))
-	}
-
-	requester := msg.GetRequester()
-	if requester == nil {
-		return nil, rpc.NewError(rpc.CodeInvalidArgument, fmt.Errorf("requester is required"))
-	}
-	req := CheckAccessRequest{
-		Pattern: pattern,
-		ProcessInfo: ProcessInfo{
-			PID:                int(requester.GetPid()),
-			Name:               requester.GetName(),
-			AbsoluteBinaryPath: requester.GetAbsoluteBinaryPath(),
-		},
-		SigningInfo: signingInfoFromProto(requester),
-	}
-
-	allowed, err := s.ac.CheckAccess(ctx, req)
-	if err != nil {
-		return nil, rpc.NewError(rpc.CodeInternal, fmt.Errorf("access check failed for %q: %w", msgPattern, err))
-	}
-
-	decision := accesscontrolv1.Decision_DECISION_DENY
-	if allowed {
-		decision = accesscontrolv1.Decision_DECISION_ALLOW
-	}
-	return accesscontrolv1.CheckAccessResponse_builder{
-		Decision: &decision,
-	}.Build(), nil
-}
-
 func (s *accessControlService) Authorize(ctx context.Context, msg *accesscontrolv1.AuthorizeRequest) (*accesscontrolv1.AuthorizeResponse, error) {
-	msgPatterns := msg.GetPatterns()
-	patterns, err := parsePatterns(msgPatterns)
+	if !msg.HasGetSecrets() {
+		return nil, rpc.NewError(rpc.CodeInvalidArgument, errors.New("missing or unsupported operation"))
+	}
+	msgPatterns := msg.GetGetSecrets().GetPatterns()
+	patterns, err := parse.Patterns(msgPatterns)
 	if err != nil {
 		return nil, err
 	}
@@ -110,19 +79,4 @@ func (s *accessControlService) Authorize(ctx context.Context, msg *accesscontrol
 		ExpiresAt: timestamppb.New(resp.Expiry),
 		Decision:  &decision,
 	}.Build(), nil
-}
-
-func parsePatterns(msgPatterns []string) ([]secrets.Pattern, error) {
-	if len(msgPatterns) == 0 {
-		return nil, rpc.NewError(rpc.CodeInvalidArgument, fmt.Errorf("at least one pattern is required"))
-	}
-	patterns := make([]secrets.Pattern, 0, len(msgPatterns))
-	for _, msgPattern := range msgPatterns {
-		pattern, err := secrets.ParsePattern(msgPattern)
-		if err != nil {
-			return nil, rpc.NewError(rpc.CodeInvalidArgument, fmt.Errorf("invalid pattern %q: %w", msgPattern, err))
-		}
-		patterns = append(patterns, pattern)
-	}
-	return patterns, nil
 }

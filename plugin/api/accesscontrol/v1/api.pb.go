@@ -178,121 +178,17 @@ func (x WindowsSigningInfo_IntegrityLevel) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-type CheckAccessRequest struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Pattern     *string                `protobuf:"bytes,1,opt,name=pattern"`
-	xxx_hidden_Requester   *Requester             `protobuf:"bytes,2,opt,name=requester"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
-}
-
-func (x *CheckAccessRequest) Reset() {
-	*x = CheckAccessRequest{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CheckAccessRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CheckAccessRequest) ProtoMessage() {}
-
-func (x *CheckAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *CheckAccessRequest) GetPattern() string {
-	if x != nil {
-		if x.xxx_hidden_Pattern != nil {
-			return *x.xxx_hidden_Pattern
-		}
-		return ""
-	}
-	return ""
-}
-
-func (x *CheckAccessRequest) GetRequester() *Requester {
-	if x != nil {
-		return x.xxx_hidden_Requester
-	}
-	return nil
-}
-
-func (x *CheckAccessRequest) SetPattern(v string) {
-	x.xxx_hidden_Pattern = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
-}
-
-func (x *CheckAccessRequest) SetRequester(v *Requester) {
-	x.xxx_hidden_Requester = v
-}
-
-func (x *CheckAccessRequest) HasPattern() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
-}
-
-func (x *CheckAccessRequest) HasRequester() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Requester != nil
-}
-
-func (x *CheckAccessRequest) ClearPattern() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_Pattern = nil
-}
-
-func (x *CheckAccessRequest) ClearRequester() {
-	x.xxx_hidden_Requester = nil
-}
-
-type CheckAccessRequest_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	// Pattern the caller wants to resolve.
-	Pattern   *string
-	Requester *Requester
-}
-
-func (b0 CheckAccessRequest_builder) Build() *CheckAccessRequest {
-	m0 := &CheckAccessRequest{}
-	b, x := &b0, m0
-	_, _ = b, x
-	if b.Pattern != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
-		x.xxx_hidden_Pattern = b.Pattern
-	}
-	x.xxx_hidden_Requester = b.Requester
-	return m0
-}
-
 type AuthorizeRequest struct {
-	state                protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Patterns  []string               `protobuf:"bytes,1,rep,name=patterns"`
-	xxx_hidden_Requester *Requester             `protobuf:"bytes,2,opt,name=requester"`
+	state                protoimpl.MessageState       `protogen:"opaque.v1"`
+	xxx_hidden_Requester *Requester                   `protobuf:"bytes,1,opt,name=requester"`
+	xxx_hidden_Operation isAuthorizeRequest_Operation `protobuf_oneof:"operation"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
 func (x *AuthorizeRequest) Reset() {
 	*x = AuthorizeRequest{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[1]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -304,6 +200,159 @@ func (x *AuthorizeRequest) String() string {
 func (*AuthorizeRequest) ProtoMessage() {}
 
 func (x *AuthorizeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AuthorizeRequest) GetRequester() *Requester {
+	if x != nil {
+		return x.xxx_hidden_Requester
+	}
+	return nil
+}
+
+func (x *AuthorizeRequest) GetGetSecrets() *GetSecretsOperation {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Operation.(*authorizeRequest_GetSecrets); ok {
+			return x.GetSecrets
+		}
+	}
+	return nil
+}
+
+func (x *AuthorizeRequest) SetRequester(v *Requester) {
+	x.xxx_hidden_Requester = v
+}
+
+func (x *AuthorizeRequest) SetGetSecrets(v *GetSecretsOperation) {
+	if v == nil {
+		x.xxx_hidden_Operation = nil
+		return
+	}
+	x.xxx_hidden_Operation = &authorizeRequest_GetSecrets{v}
+}
+
+func (x *AuthorizeRequest) HasRequester() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Requester != nil
+}
+
+func (x *AuthorizeRequest) HasOperation() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Operation != nil
+}
+
+func (x *AuthorizeRequest) HasGetSecrets() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Operation.(*authorizeRequest_GetSecrets)
+	return ok
+}
+
+func (x *AuthorizeRequest) ClearRequester() {
+	x.xxx_hidden_Requester = nil
+}
+
+func (x *AuthorizeRequest) ClearOperation() {
+	x.xxx_hidden_Operation = nil
+}
+
+func (x *AuthorizeRequest) ClearGetSecrets() {
+	if _, ok := x.xxx_hidden_Operation.(*authorizeRequest_GetSecrets); ok {
+		x.xxx_hidden_Operation = nil
+	}
+}
+
+const AuthorizeRequest_Operation_not_set_case case_AuthorizeRequest_Operation = 0
+const AuthorizeRequest_GetSecrets_case case_AuthorizeRequest_Operation = 2
+
+func (x *AuthorizeRequest) WhichOperation() case_AuthorizeRequest_Operation {
+	if x == nil {
+		return AuthorizeRequest_Operation_not_set_case
+	}
+	switch x.xxx_hidden_Operation.(type) {
+	case *authorizeRequest_GetSecrets:
+		return AuthorizeRequest_GetSecrets_case
+	default:
+		return AuthorizeRequest_Operation_not_set_case
+	}
+}
+
+type AuthorizeRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Requester *Requester
+	// The operation to authorize; required.
+
+	// Fields of oneof xxx_hidden_Operation:
+	GetSecrets *GetSecretsOperation
+	// -- end of xxx_hidden_Operation
+}
+
+func (b0 AuthorizeRequest_builder) Build() *AuthorizeRequest {
+	m0 := &AuthorizeRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Requester = b.Requester
+	if b.GetSecrets != nil {
+		x.xxx_hidden_Operation = &authorizeRequest_GetSecrets{b.GetSecrets}
+	}
+	return m0
+}
+
+type case_AuthorizeRequest_Operation protoreflect.FieldNumber
+
+func (x case_AuthorizeRequest_Operation) String() string {
+	md := file_accesscontrol_v1_api_proto_msgTypes[0].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
+type isAuthorizeRequest_Operation interface {
+	isAuthorizeRequest_Operation()
+}
+
+type authorizeRequest_GetSecrets struct {
+	GetSecrets *GetSecretsOperation `protobuf:"bytes,2,opt,name=get_secrets,json=getSecrets,oneof"`
+}
+
+func (*authorizeRequest_GetSecrets) isAuthorizeRequest_Operation() {}
+
+type GetSecretsOperation struct {
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Patterns []string               `protobuf:"bytes,1,rep,name=patterns"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *GetSecretsOperation) Reset() {
+	*x = GetSecretsOperation{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSecretsOperation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSecretsOperation) ProtoMessage() {}
+
+func (x *GetSecretsOperation) ProtoReflect() protoreflect.Message {
 	mi := &file_accesscontrol_v1_api_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -315,53 +364,29 @@ func (x *AuthorizeRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *AuthorizeRequest) GetPatterns() []string {
+func (x *GetSecretsOperation) GetPatterns() []string {
 	if x != nil {
 		return x.xxx_hidden_Patterns
 	}
 	return nil
 }
 
-func (x *AuthorizeRequest) GetRequester() *Requester {
-	if x != nil {
-		return x.xxx_hidden_Requester
-	}
-	return nil
-}
-
-func (x *AuthorizeRequest) SetPatterns(v []string) {
+func (x *GetSecretsOperation) SetPatterns(v []string) {
 	x.xxx_hidden_Patterns = v
 }
 
-func (x *AuthorizeRequest) SetRequester(v *Requester) {
-	x.xxx_hidden_Requester = v
-}
-
-func (x *AuthorizeRequest) HasRequester() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Requester != nil
-}
-
-func (x *AuthorizeRequest) ClearRequester() {
-	x.xxx_hidden_Requester = nil
-}
-
-type AuthorizeRequest_builder struct {
+type GetSecretsOperation_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Patterns the caller wants authorized; at least one required.
-	Patterns  []string
-	Requester *Requester
+	// Patterns of the secrets to get; at least one required.
+	Patterns []string
 }
 
-func (b0 AuthorizeRequest_builder) Build() *AuthorizeRequest {
-	m0 := &AuthorizeRequest{}
+func (b0 GetSecretsOperation_builder) Build() *GetSecretsOperation {
+	m0 := &GetSecretsOperation{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Patterns = b.Patterns
-	x.xxx_hidden_Requester = b.Requester
 	return m0
 }
 
@@ -1368,83 +1393,6 @@ func (b0 LinuxSigningInfo_builder) Build() *LinuxSigningInfo {
 	return m0
 }
 
-type CheckAccessResponse struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Decision    Decision               `protobuf:"varint,1,opt,name=decision,enum=accesscontrol.v1.Decision"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
-}
-
-func (x *CheckAccessResponse) Reset() {
-	*x = CheckAccessResponse{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CheckAccessResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CheckAccessResponse) ProtoMessage() {}
-
-func (x *CheckAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *CheckAccessResponse) GetDecision() Decision {
-	if x != nil {
-		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
-			return x.xxx_hidden_Decision
-		}
-	}
-	return Decision_DECISION_DENY
-}
-
-func (x *CheckAccessResponse) SetDecision(v Decision) {
-	x.xxx_hidden_Decision = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
-}
-
-func (x *CheckAccessResponse) HasDecision() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
-}
-
-func (x *CheckAccessResponse) ClearDecision() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_Decision = Decision_DECISION_DENY
-}
-
-type CheckAccessResponse_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	Decision *Decision
-}
-
-func (b0 CheckAccessResponse_builder) Build() *CheckAccessResponse {
-	m0 := &CheckAccessResponse{}
-	b, x := &b0, m0
-	_, _ = b, x
-	if b.Decision != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
-		x.xxx_hidden_Decision = *b.Decision
-	}
-	return m0
-}
-
 // Verified code-signing identity of one process.
 type DarwinSigningInfo_SigningIdentity struct {
 	state                        protoimpl.MessageState   `protogen:"opaque.v1"`
@@ -1466,7 +1414,7 @@ type DarwinSigningInfo_SigningIdentity struct {
 
 func (x *DarwinSigningInfo_SigningIdentity) Reset() {
 	*x = DarwinSigningInfo_SigningIdentity{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1478,7 +1426,7 @@ func (x *DarwinSigningInfo_SigningIdentity) String() string {
 func (*DarwinSigningInfo_SigningIdentity) ProtoMessage() {}
 
 func (x *DarwinSigningInfo_SigningIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1854,7 +1802,7 @@ type DarwinSigningInfo_ProcessNode struct {
 
 func (x *DarwinSigningInfo_ProcessNode) Reset() {
 	*x = DarwinSigningInfo_ProcessNode{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1866,7 +1814,7 @@ func (x *DarwinSigningInfo_ProcessNode) String() string {
 func (*DarwinSigningInfo_ProcessNode) ProtoMessage() {}
 
 func (x *DarwinSigningInfo_ProcessNode) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2137,7 +2085,7 @@ type LinuxSigningInfo_Signer struct {
 
 func (x *LinuxSigningInfo_Signer) Reset() {
 	*x = LinuxSigningInfo_Signer{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[10]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2149,7 +2097,7 @@ func (x *LinuxSigningInfo_Signer) String() string {
 func (*LinuxSigningInfo_Signer) ProtoMessage() {}
 
 func (x *LinuxSigningInfo_Signer) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[10]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2494,13 +2442,14 @@ var File_accesscontrol_v1_api_proto protoreflect.FileDescriptor
 
 const file_accesscontrol_v1_api_proto_rawDesc = "" +
 	"\n" +
-	"\x1aaccesscontrol/v1/api.proto\x12\x10accesscontrol.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"i\n" +
-	"\x12CheckAccessRequest\x12\x18\n" +
-	"\apattern\x18\x01 \x01(\tR\apattern\x129\n" +
-	"\trequester\x18\x02 \x01(\v2\x1b.accesscontrol.v1.RequesterR\trequester\"i\n" +
-	"\x10AuthorizeRequest\x12\x1a\n" +
-	"\bpatterns\x18\x01 \x03(\tR\bpatterns\x129\n" +
-	"\trequester\x18\x02 \x01(\v2\x1b.accesscontrol.v1.RequesterR\trequester\"\x86\x01\n" +
+	"\x1aaccesscontrol/v1/api.proto\x12\x10accesscontrol.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa4\x01\n" +
+	"\x10AuthorizeRequest\x129\n" +
+	"\trequester\x18\x01 \x01(\v2\x1b.accesscontrol.v1.RequesterR\trequester\x12H\n" +
+	"\vget_secrets\x18\x02 \x01(\v2%.accesscontrol.v1.GetSecretsOperationH\x00R\n" +
+	"getSecretsB\v\n" +
+	"\toperation\"1\n" +
+	"\x13GetSecretsOperation\x12\x1a\n" +
+	"\bpatterns\x18\x01 \x03(\tR\bpatterns\"\x86\x01\n" +
 	"\x11AuthorizeResponse\x126\n" +
 	"\bdecision\x18\x01 \x01(\x0e2\x1a.accesscontrol.v1.DecisionR\bdecision\x129\n" +
 	"\n" +
@@ -2584,68 +2533,64 @@ const file_accesscontrol_v1_api_proto_rawDesc = "" +
 	"\x12run_invocation_uri\x18\b \x01(\tR\x10runInvocationUri\x12&\n" +
 	"\x0frekor_log_index\x18\t \x01(\x03R\rrekorLogIndex\x12C\n" +
 	"\x0fintegrated_time\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\x0eintegratedTime\"M\n" +
-	"\x13CheckAccessResponse\x126\n" +
-	"\bdecision\x18\x01 \x01(\x0e2\x1a.accesscontrol.v1.DecisionR\bdecision*1\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x0eintegratedTime*1\n" +
 	"\bDecision\x12\x11\n" +
 	"\rDECISION_DENY\x10\x00\x12\x12\n" +
-	"\x0eDECISION_ALLOW\x10\x012\xc8\x01\n" +
-	"\x14AccessControlService\x12Z\n" +
-	"\vCheckAccess\x12$.accesscontrol.v1.CheckAccessRequest\x1a%.accesscontrol.v1.CheckAccessResponse\x12T\n" +
+	"\x0eDECISION_ALLOW\x10\x012l\n" +
+	"\x14AccessControlService\x12T\n" +
 	"\tAuthorize\x12\".accesscontrol.v1.AuthorizeRequest\x1a#.accesscontrol.v1.AuthorizeResponseB\xcf\x01\n" +
 	"\x14com.accesscontrol.v1B\bApiProtoP\x01ZLgithub.com/docker/secrets-engine/plugin/api/accesscontrol/v1;accesscontrolv1\xa2\x02\x03AXX\xaa\x02\x10Accesscontrol.V1\xca\x02\x10Accesscontrol\\V1\xe2\x02\x1cAccesscontrol\\V1\\GPBMetadata\xea\x02\x11Accesscontrol::V1b\beditionsp\xe8\a"
 
 var file_accesscontrol_v1_api_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_accesscontrol_v1_api_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_accesscontrol_v1_api_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_accesscontrol_v1_api_proto_goTypes = []any{
 	(Decision)(0),                             // 0: accesscontrol.v1.Decision
 	(DarwinSigningInfo_Anchor)(0),             // 1: accesscontrol.v1.DarwinSigningInfo.Anchor
 	(WindowsSigningInfo_IntegrityLevel)(0),    // 2: accesscontrol.v1.WindowsSigningInfo.IntegrityLevel
-	(*CheckAccessRequest)(nil),                // 3: accesscontrol.v1.CheckAccessRequest
-	(*AuthorizeRequest)(nil),                  // 4: accesscontrol.v1.AuthorizeRequest
+	(*AuthorizeRequest)(nil),                  // 3: accesscontrol.v1.AuthorizeRequest
+	(*GetSecretsOperation)(nil),               // 4: accesscontrol.v1.GetSecretsOperation
 	(*AuthorizeResponse)(nil),                 // 5: accesscontrol.v1.AuthorizeResponse
 	(*Requester)(nil),                         // 6: accesscontrol.v1.Requester
 	(*DarwinSigningInfo)(nil),                 // 7: accesscontrol.v1.DarwinSigningInfo
 	(*WindowsSigningInfo)(nil),                // 8: accesscontrol.v1.WindowsSigningInfo
 	(*LinuxSigningInfo)(nil),                  // 9: accesscontrol.v1.LinuxSigningInfo
-	(*CheckAccessResponse)(nil),               // 10: accesscontrol.v1.CheckAccessResponse
-	(*DarwinSigningInfo_SigningIdentity)(nil), // 11: accesscontrol.v1.DarwinSigningInfo.SigningIdentity
-	(*DarwinSigningInfo_ProcessNode)(nil),     // 12: accesscontrol.v1.DarwinSigningInfo.ProcessNode
-	(*LinuxSigningInfo_Signer)(nil),           // 13: accesscontrol.v1.LinuxSigningInfo.Signer
-	(*timestamppb.Timestamp)(nil),             // 14: google.protobuf.Timestamp
+	(*DarwinSigningInfo_SigningIdentity)(nil), // 10: accesscontrol.v1.DarwinSigningInfo.SigningIdentity
+	(*DarwinSigningInfo_ProcessNode)(nil),     // 11: accesscontrol.v1.DarwinSigningInfo.ProcessNode
+	(*LinuxSigningInfo_Signer)(nil),           // 12: accesscontrol.v1.LinuxSigningInfo.Signer
+	(*timestamppb.Timestamp)(nil),             // 13: google.protobuf.Timestamp
 }
 var file_accesscontrol_v1_api_proto_depIdxs = []int32{
-	6,  // 0: accesscontrol.v1.CheckAccessRequest.requester:type_name -> accesscontrol.v1.Requester
-	6,  // 1: accesscontrol.v1.AuthorizeRequest.requester:type_name -> accesscontrol.v1.Requester
+	6,  // 0: accesscontrol.v1.AuthorizeRequest.requester:type_name -> accesscontrol.v1.Requester
+	4,  // 1: accesscontrol.v1.AuthorizeRequest.get_secrets:type_name -> accesscontrol.v1.GetSecretsOperation
 	0,  // 2: accesscontrol.v1.AuthorizeResponse.decision:type_name -> accesscontrol.v1.Decision
-	14, // 3: accesscontrol.v1.AuthorizeResponse.expires_at:type_name -> google.protobuf.Timestamp
+	13, // 3: accesscontrol.v1.AuthorizeResponse.expires_at:type_name -> google.protobuf.Timestamp
 	7,  // 4: accesscontrol.v1.Requester.darwin:type_name -> accesscontrol.v1.DarwinSigningInfo
 	8,  // 5: accesscontrol.v1.Requester.windows:type_name -> accesscontrol.v1.WindowsSigningInfo
 	9,  // 6: accesscontrol.v1.Requester.linux:type_name -> accesscontrol.v1.LinuxSigningInfo
-	11, // 7: accesscontrol.v1.DarwinSigningInfo.root:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
-	11, // 8: accesscontrol.v1.DarwinSigningInfo.leaf:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
-	12, // 9: accesscontrol.v1.DarwinSigningInfo.chain:type_name -> accesscontrol.v1.DarwinSigningInfo.ProcessNode
+	10, // 7: accesscontrol.v1.DarwinSigningInfo.root:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
+	10, // 8: accesscontrol.v1.DarwinSigningInfo.leaf:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
+	11, // 9: accesscontrol.v1.DarwinSigningInfo.chain:type_name -> accesscontrol.v1.DarwinSigningInfo.ProcessNode
 	2,  // 10: accesscontrol.v1.WindowsSigningInfo.integrity:type_name -> accesscontrol.v1.WindowsSigningInfo.IntegrityLevel
-	13, // 11: accesscontrol.v1.LinuxSigningInfo.signers:type_name -> accesscontrol.v1.LinuxSigningInfo.Signer
-	0,  // 12: accesscontrol.v1.CheckAccessResponse.decision:type_name -> accesscontrol.v1.Decision
-	1,  // 13: accesscontrol.v1.DarwinSigningInfo.SigningIdentity.anchor:type_name -> accesscontrol.v1.DarwinSigningInfo.Anchor
-	14, // 14: accesscontrol.v1.DarwinSigningInfo.ProcessNode.mtime:type_name -> google.protobuf.Timestamp
-	14, // 15: accesscontrol.v1.LinuxSigningInfo.Signer.integrated_time:type_name -> google.protobuf.Timestamp
-	3,  // 16: accesscontrol.v1.AccessControlService.CheckAccess:input_type -> accesscontrol.v1.CheckAccessRequest
-	4,  // 17: accesscontrol.v1.AccessControlService.Authorize:input_type -> accesscontrol.v1.AuthorizeRequest
-	10, // 18: accesscontrol.v1.AccessControlService.CheckAccess:output_type -> accesscontrol.v1.CheckAccessResponse
-	5,  // 19: accesscontrol.v1.AccessControlService.Authorize:output_type -> accesscontrol.v1.AuthorizeResponse
-	18, // [18:20] is the sub-list for method output_type
-	16, // [16:18] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	12, // 11: accesscontrol.v1.LinuxSigningInfo.signers:type_name -> accesscontrol.v1.LinuxSigningInfo.Signer
+	1,  // 12: accesscontrol.v1.DarwinSigningInfo.SigningIdentity.anchor:type_name -> accesscontrol.v1.DarwinSigningInfo.Anchor
+	13, // 13: accesscontrol.v1.DarwinSigningInfo.ProcessNode.mtime:type_name -> google.protobuf.Timestamp
+	13, // 14: accesscontrol.v1.LinuxSigningInfo.Signer.integrated_time:type_name -> google.protobuf.Timestamp
+	3,  // 15: accesscontrol.v1.AccessControlService.Authorize:input_type -> accesscontrol.v1.AuthorizeRequest
+	5,  // 16: accesscontrol.v1.AccessControlService.Authorize:output_type -> accesscontrol.v1.AuthorizeResponse
+	16, // [16:17] is the sub-list for method output_type
+	15, // [15:16] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_accesscontrol_v1_api_proto_init() }
 func file_accesscontrol_v1_api_proto_init() {
 	if File_accesscontrol_v1_api_proto != nil {
 		return
+	}
+	file_accesscontrol_v1_api_proto_msgTypes[0].OneofWrappers = []any{
+		(*authorizeRequest_GetSecrets)(nil),
 	}
 	file_accesscontrol_v1_api_proto_msgTypes[3].OneofWrappers = []any{
 		(*requester_Darwin)(nil),
@@ -2658,7 +2603,7 @@ func file_accesscontrol_v1_api_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_accesscontrol_v1_api_proto_rawDesc), len(file_accesscontrol_v1_api_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   11,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

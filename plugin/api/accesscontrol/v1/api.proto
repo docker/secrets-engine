@@ -21,27 +21,23 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/docker/secrets-engine/plugin/api/accesscontrol/v1;accesscontrolv1";
 
 service AccessControlService {
-  // Decides whether the requester may resolve the queried secrets.
-  // Called for every GetSecrets request.
-  rpc CheckAccess(CheckAccessRequest) returns (CheckAccessResponse);
-
-  // Preflight: authorizes the requester ahead of use, valid until the
-  // returned expiry.
+  // Decides whether the requester may perform the requested operation. The
+  // decision is valid until the returned expiry.
   rpc Authorize(AuthorizeRequest) returns (AuthorizeResponse);
 }
 
-message CheckAccessRequest {
-  // Pattern the caller wants to resolve.
-  string pattern = 1;
+message AuthorizeRequest {
+  Requester requester = 1;
 
-  Requester requester = 2;
+  // The operation to authorize; required.
+  oneof operation {
+    GetSecretsOperation get_secrets = 2;
+  }
 }
 
-message AuthorizeRequest {
-  // Patterns the caller wants authorized; at least one required.
+message GetSecretsOperation {
+  // Patterns of the secrets to get; at least one required.
   repeated string patterns = 1;
-
-  Requester requester = 2;
 }
 
 message AuthorizeResponse {
@@ -228,8 +224,4 @@ enum Decision {
   // buf:lint:ignore ENUM_ZERO_VALUE_SUFFIX
   DECISION_DENY  = 0;
   DECISION_ALLOW = 1;
-}
-
-message CheckAccessResponse {
-  Decision decision = 1;
 }
