@@ -115,6 +115,24 @@ func WithResponseTimeout(responseTimeout time.Duration) Option {
 	}
 }
 
+// WithClient makes the client send its requests through httpClient instead of
+// the HTTP client it builds by default.
+//
+// httpClient must reach the secrets engine on its own, typically through a
+// Transport that dials the engine's socket, so WithClient cannot be combined
+// with [WithSocketPath] or [WithDialContext]. The request and response
+// timeouts come from httpClient; [WithTimeout] and [WithResponseTimeout] do
+// not apply to it.
+func WithClient(httpClient *http.Client) Option {
+	return func(s *config) error {
+		if httpClient == nil {
+			return errors.New("no http client provided")
+		}
+		s.httpClient = httpClient
+		return nil
+	}
+}
+
 type dial func(ctx context.Context, network, addr string) (net.Conn, error)
 
 type config struct {
@@ -122,6 +140,7 @@ type config struct {
 	dialContext     dial
 	requestTimeout  time.Duration
 	responseTimeout time.Duration
+	httpClient      *http.Client
 }
 
 var (
@@ -274,6 +293,12 @@ func New(options ...Option) (Client, error) {
 			return nil, err
 		}
 	}
+	if cfg.httpClient != nil {
+		if cfg.dialContext != nil {
+			return nil, errors.New("cannot set http client and socket path or dial")
+		}
+		return newClient(cfg.httpClient, ""), nil
+	}
 	if cfg.dialContext == nil {
 		cfg.socketPath = clientconfig.StandaloneSocketPath()
 		cfg.dialContext = dialFromPath(cfg.socketPath)
@@ -299,13 +324,17 @@ func New(options ...Option) (Client, error) {
 		// it can be overwritten with [WithTimeout]
 		Timeout: cfg.requestTimeout,
 	}
-	callEngine := call(rpc.NewClient(c, baseURL), cfg.socketPath)
+	return newClient(c, cfg.socketPath), nil
+}
+
+func newClient(httpClient *http.Client, socketPath string) *client {
+	callEngine := call(rpc.NewClient(httpClient, baseURL), socketPath)
 	return &client{
 		resolverClient:   resolverv1rpc.NewResolverServiceClient(callEngine),
 		authorizerClient: resolverv1rpc.NewAuthorizerServiceClient(callEngine),
 		versionClient:    healthv1rpc.NewVersionServiceClient(callEngine),
 		pluginsClient:    pluginsv1rpc.NewPluginManagementServiceClient(callEngine),
-	}, nil
+	}
 }
 
 func (c client) ListPlugins(ctx context.Context) ([]PluginInfo, error) {

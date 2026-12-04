@@ -368,11 +368,6 @@ func TestRunCommandOptions(t *testing.T) {
 			wantErr: "no path provided",
 		},
 		{
-			name:    "nil client",
-			options: []ClientOption{WithClient(nil)},
-			wantErr: "no client provided",
-		},
-		{
 			name:    "negative request timeout",
 			options: []ClientOption{WithTimeout(-time.Second)},
 			wantErr: "request timeout duration cannot be negative",

@@ -149,21 +149,3 @@ back to another store there if your application supports one.
 connect to Docker Desktop's socket by default; pass `commands.WithSocketPath`
 to use another one, and `commands.WithTimeout` or
 `commands.WithResponseTimeout` to change the timeouts.
-
-To share a Secrets Engine client your application already has, pass it with
-`commands.WithClient`. The commands then use that client as is: its own socket
-path and timeouts apply, and `WithSocketPath`, `WithTimeout`, and
-`WithResponseTimeout` do not change how it connects. `WithClient(nil)`
-returns an error.
-
-```go
-c, err := client.New(client.WithSocketPath("/run/secrets-engine.sock"))
-if err != nil {
-	log.Fatal(err)
-}
-
-run, err := commands.RunCommand(commands.WithClient(c))
-if err != nil {
-	log.Fatal(err)
-}
-```
