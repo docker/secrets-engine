@@ -546,32 +546,32 @@ func Test_Version(t *testing.T) {
 	})
 }
 
-func TestWithClient(t *testing.T) {
+func TestWithHTTPClient(t *testing.T) {
 	t.Parallel()
 	t.Run("sends requests through the given http client", func(t *testing.T) {
 		socket := mockVersionEngine(t, "v1.2.3", "2026-03-26", "abc1234")
 		httpClient := &http.Client{Transport: &http.Transport{DialContext: dialFromPath(socket)}}
-		c, err := New(WithClient(httpClient))
+		c, err := New(WithHTTPClient(httpClient))
 		require.NoError(t, err)
 		dv, err := c.Version(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, "v1.2.3", dv.Version.String())
 	})
 	t.Run("nil http client", func(t *testing.T) {
-		_, err := New(WithClient(nil))
+		_, err := New(WithHTTPClient(nil))
 		require.EqualError(t, err, "no http client provided")
 	})
 	t.Run("cannot be combined with a socket path", func(t *testing.T) {
-		_, err := New(WithClient(&http.Client{}), WithSocketPath(randomShortSocketName()))
+		_, err := New(WithHTTPClient(&http.Client{}), WithSocketPath(randomShortSocketName()))
 		require.EqualError(t, err, "cannot set http client and socket path or dial")
 	})
 	t.Run("cannot be combined with dial", func(t *testing.T) {
-		_, err := New(WithDialContext(dialFromPath(randomShortSocketName())), WithClient(&http.Client{}))
+		_, err := New(WithDialContext(dialFromPath(randomShortSocketName())), WithHTTPClient(&http.Client{}))
 		require.EqualError(t, err, "cannot set http client and socket path or dial")
 	})
 	t.Run("reports an unreachable engine as not running", func(t *testing.T) {
 		httpClient := &http.Client{Transport: &http.Transport{DialContext: dialFromPath(randomShortSocketName())}}
-		c, err := New(WithClient(httpClient))
+		c, err := New(WithHTTPClient(httpClient))
 		require.NoError(t, err)
 		_, err = c.Version(t.Context())
 		require.ErrorIs(t, err, ErrSecretsEngineNotRunning)
