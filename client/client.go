@@ -115,14 +115,7 @@ func WithResponseTimeout(responseTimeout time.Duration) Option {
 	}
 }
 
-// WithHTTPClient makes the client send its requests through httpClient instead of
-// the HTTP client it builds by default.
-//
-// httpClient must reach the secrets engine on its own, typically through a
-// Transport that dials the engine's socket, so WithHTTPClient cannot be combined
-// with [WithSocketPath] or [WithDialContext]. The request and response
-// timeouts come from httpClient; [WithTimeout] and [WithResponseTimeout] do
-// not apply to it.
+// WithHTTPClient sets the HTTP client used to reach the secrets engine.
 func WithHTTPClient(httpClient *http.Client) Option {
 	return func(s *config) error {
 		if httpClient == nil {
