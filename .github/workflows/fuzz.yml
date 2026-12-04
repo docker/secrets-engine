@@ -28,7 +28,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.work
+          go-version-file: .go-version
       # Go stores the corpus it generates under $GOCACHE/fuzz. Restoring the
       # most recent corpus lets every run build on the interesting inputs
       # that earlier runs found instead of restarting from the seeds.
