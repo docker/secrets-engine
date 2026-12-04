@@ -116,6 +116,8 @@ func WithResponseTimeout(responseTimeout time.Duration) Option {
 }
 
 // WithHTTPClient sets the HTTP client used to reach the secrets engine.
+// The caller is responsible for setting up its DialContext against the
+// correct socket path.
 func WithHTTPClient(httpClient *http.Client) Option {
 	return func(s *config) error {
 		if httpClient == nil {
