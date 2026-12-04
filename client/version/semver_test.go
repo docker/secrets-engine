@@ -77,6 +77,42 @@ var semverVectors = []string{
 	"v1.0.0 ",
 	"v-1",
 	"v1.-1.0",
+
+	// Abbreviated versions and equivalent versions.
+	"v0.0",
+	"v1.2.3+other",
+	"v1.2.3-rc.1+other",
+
+	// Numeric rather than lexical ordering.
+	"v1.2.9",
+	"v1.2.10",
+	"v1.9.0",
+	"v1.10.0",
+
+	// Numeric identifiers exceeding integer limits.
+	"v18446744073709551615.0.0",
+	"v18446744073709551616.0.0",
+	"v1.2.3-18446744073709551615",
+	"v1.2.3-18446744073709551616",
+
+	// ASCII ordering.
+	"v1.2.3-A",
+	"v1.2.3-a",
+
+	// Empty identifiers.
+	"v1.2.3-.alpha",
+	"v1.2.3+.build",
+	"v1.2.3+build..1",
+	"v1.2.3+build.",
+
+	// Invalid characters.
+	"v1.2.3-α",
+	"v1.2.3+α",
+	"v１.2.3",
+	"v1.2.3\n",
+	"v1.2.3\t",
+	"v1.2.3\x00",
+	" v1.2.3",
 }
 
 func TestSemverMatchesXMod(t *testing.T) {
