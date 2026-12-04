@@ -24,9 +24,9 @@ jobs:
       # runs fuzz each target for longer.
       FUZZTIME: ${{ inputs.fuzztime || (github.event_name == 'schedule' && '10m') || '30s' }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.work
       # Go stores the corpus it generates under $GOCACHE/fuzz. Restoring the

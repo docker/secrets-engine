@@ -5,7 +5,7 @@ on:
       - main
   pull_request:
 permissions:
-  contents: read # to fetch code (actions/checkout)
+  contents: read # to fetch code (uses: actions/checkout)
 jobs:
   validate:
     name: Validate license and lint
@@ -27,9 +27,9 @@ jobs:
       IS_TRUSTED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.work
       - name: Hub login
