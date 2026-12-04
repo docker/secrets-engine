@@ -32,3 +32,12 @@ func Test_Name(t *testing.T) {
 		assert.ErrorIs(t, err, ErrEmptyName)
 	})
 }
+
+func TestMustNewName(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "foo", MustNewName("foo").String())
+	assert.PanicsWithError(t, "parsing name: empty name", func() {
+		MustNewName("")
+	})
+}
