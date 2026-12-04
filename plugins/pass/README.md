@@ -148,4 +148,6 @@ back to another store there if your application supports one.
 `set --force`, `get --reveal`, `rm`, and `run` call the Secrets Engine. They
 connect to Docker Desktop's socket by default; pass `commands.WithSocketPath`
 to use another one, and `commands.WithTimeout` or
-`commands.WithResponseTimeout` to change the timeouts.
+`commands.WithResponseTimeout` to change the timeouts. Pass
+`commands.WithClient` to use a `client.Client` you already have; the socket
+path and timeout options are then ignored.

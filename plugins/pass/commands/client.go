@@ -60,6 +60,7 @@ type clientOpts struct {
 	timeout         time.Duration
 	responseTimeout time.Duration
 	socketPath      string
+	client          client.Client
 }
 
 func (o clientOpts) isUnbound() bool {
@@ -121,6 +122,16 @@ func WithSocketPath(socketPath string) ClientOption {
 	}
 }
 
+func WithClient(c client.Client) ClientOption {
+	return func(o *clientOpts) error {
+		if c == nil {
+			return errors.New("no client provided")
+		}
+		o.client = c
+		return nil
+	}
+}
+
 func parseClientOptions(options ...ClientOption) (clientOpts, error) {
 	opts := clientOpts{
 		timeout:         config.DefaultClientRequestTimeout,
@@ -135,6 +146,9 @@ func parseClientOptions(options ...ClientOption) (clientOpts, error) {
 }
 
 func newClient(opts clientOpts) (client.Client, error) {
+	if opts.client != nil {
+		return opts.client, nil
+	}
 	socketPath := opts.socketPath
 	if socketPath == "" {
 		socketPath = config.DesktopSocketPath()
