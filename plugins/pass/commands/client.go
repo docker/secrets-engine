@@ -122,6 +122,10 @@ func WithSocketPath(socketPath string) ClientOption {
 	}
 }
 
+// WithClient makes the command use c to talk to the Secrets Engine instead of
+// creating its own client. The socket path and timeouts come from c and
+// [WithSocketPath], [WithTimeout], and [WithResponseTimeout] do not configure
+// it; WithTimeout(0) still turns on the preflight ping against c.
 func WithClient(c client.Client) ClientOption {
 	return func(o *clientOpts) error {
 		if c == nil {
