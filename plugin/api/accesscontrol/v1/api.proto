@@ -32,12 +32,86 @@ message AuthorizeRequest {
   // The operation to authorize; required.
   oneof operation {
     GetSecretsOperation get_secrets = 2;
+    AddTrustedCertificateOperation add_trusted_certificate = 3;
+    DeleteTrustedCertificateOperation delete_trusted_certificate = 4;
   }
 }
 
 message GetSecretsOperation {
   // Patterns of the secrets to get; at least one required.
   repeated string patterns = 1;
+}
+
+// Trusts a code-signing certificate for applications it signed, or one
+// binary signed ad hoc.
+message AddTrustedCertificateOperation {
+  message DarwinCertificate {
+    DarwinSigningCertificate certificate = 1;
+    // Applications to trust. Without any, the operation lists the certificate
+    // and adds no trust.
+    repeated DarwinApplication applications = 2;
+  }
+
+  message DarwinApplication {
+    // Code-signing identifier, typically the bundle ID. "*" stands for every
+    // application the certificate signed.
+    string identifier = 1;
+    // Patterns of the secrets the application may get; at least one required.
+    repeated string patterns = 2;
+  }
+
+  message DarwinAdHocBinary {
+    // Code directory hash, hex; pins an exact build.
+    string cd_hash = 1;
+    // Code-signing identifier.
+    string identifier = 2;
+    // Patterns of the secrets the binary may get; at least one required.
+    repeated string patterns = 3;
+  }
+
+  // What to trust, per host OS; required.
+  oneof certificate {
+    DarwinCertificate darwin = 1;
+    DarwinAdHocBinary darwin_ad_hoc_binary = 2;
+  }
+}
+
+// Removes a trusted certificate, applications of one, or a trusted binary.
+message DeleteTrustedCertificateOperation {
+  message DarwinCertificate {
+    DarwinSigningCertificate certificate = 1;
+    // Identifiers of the applications to remove; "*" removes every one.
+    // Without any, the certificate itself is removed.
+    repeated string applications = 2;
+  }
+
+  message DarwinAdHocBinary {
+    // Code directory hash, hex; pins an exact build.
+    string cd_hash = 1;
+    // Code-signing identifier.
+    string identifier = 2;
+  }
+
+  // What to remove, per host OS; required.
+  oneof certificate {
+    DarwinCertificate darwin = 1;
+    DarwinAdHocBinary darwin_ad_hoc_binary = 2;
+  }
+}
+
+// A code-signing certificate, described by the fields a person reads to
+// recognize it.
+message DarwinSigningCertificate {
+  // The hex-encoded SHA-256 hash of the certificate's DER encoding.
+  string fingerprint_sha256 = 1;
+  // Subject common name; display only.
+  string common_name = 2;
+  // Subject organization; display only.
+  string organization = 3;
+  // Subject organizational unit: the Team ID on a certificate Apple issued.
+  string organizational_unit = 4;
+  // When the certificate expires.
+  google.protobuf.Timestamp expires_at = 5;
 }
 
 message AuthorizeResponse {
