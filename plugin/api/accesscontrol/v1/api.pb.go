@@ -227,6 +227,24 @@ func (x *AuthorizeRequest) GetGetSecrets() *GetSecretsOperation {
 	return nil
 }
 
+func (x *AuthorizeRequest) GetAddTrustedCertificate() *AddTrustedCertificateOperation {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Operation.(*authorizeRequest_AddTrustedCertificate); ok {
+			return x.AddTrustedCertificate
+		}
+	}
+	return nil
+}
+
+func (x *AuthorizeRequest) GetDeleteTrustedCertificate() *DeleteTrustedCertificateOperation {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Operation.(*authorizeRequest_DeleteTrustedCertificate); ok {
+			return x.DeleteTrustedCertificate
+		}
+	}
+	return nil
+}
+
 func (x *AuthorizeRequest) SetRequester(v *Requester) {
 	x.xxx_hidden_Requester = v
 }
@@ -237,6 +255,22 @@ func (x *AuthorizeRequest) SetGetSecrets(v *GetSecretsOperation) {
 		return
 	}
 	x.xxx_hidden_Operation = &authorizeRequest_GetSecrets{v}
+}
+
+func (x *AuthorizeRequest) SetAddTrustedCertificate(v *AddTrustedCertificateOperation) {
+	if v == nil {
+		x.xxx_hidden_Operation = nil
+		return
+	}
+	x.xxx_hidden_Operation = &authorizeRequest_AddTrustedCertificate{v}
+}
+
+func (x *AuthorizeRequest) SetDeleteTrustedCertificate(v *DeleteTrustedCertificateOperation) {
+	if v == nil {
+		x.xxx_hidden_Operation = nil
+		return
+	}
+	x.xxx_hidden_Operation = &authorizeRequest_DeleteTrustedCertificate{v}
 }
 
 func (x *AuthorizeRequest) HasRequester() bool {
@@ -261,6 +295,22 @@ func (x *AuthorizeRequest) HasGetSecrets() bool {
 	return ok
 }
 
+func (x *AuthorizeRequest) HasAddTrustedCertificate() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Operation.(*authorizeRequest_AddTrustedCertificate)
+	return ok
+}
+
+func (x *AuthorizeRequest) HasDeleteTrustedCertificate() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Operation.(*authorizeRequest_DeleteTrustedCertificate)
+	return ok
+}
+
 func (x *AuthorizeRequest) ClearRequester() {
 	x.xxx_hidden_Requester = nil
 }
@@ -275,8 +325,22 @@ func (x *AuthorizeRequest) ClearGetSecrets() {
 	}
 }
 
+func (x *AuthorizeRequest) ClearAddTrustedCertificate() {
+	if _, ok := x.xxx_hidden_Operation.(*authorizeRequest_AddTrustedCertificate); ok {
+		x.xxx_hidden_Operation = nil
+	}
+}
+
+func (x *AuthorizeRequest) ClearDeleteTrustedCertificate() {
+	if _, ok := x.xxx_hidden_Operation.(*authorizeRequest_DeleteTrustedCertificate); ok {
+		x.xxx_hidden_Operation = nil
+	}
+}
+
 const AuthorizeRequest_Operation_not_set_case case_AuthorizeRequest_Operation = 0
 const AuthorizeRequest_GetSecrets_case case_AuthorizeRequest_Operation = 2
+const AuthorizeRequest_AddTrustedCertificate_case case_AuthorizeRequest_Operation = 3
+const AuthorizeRequest_DeleteTrustedCertificate_case case_AuthorizeRequest_Operation = 4
 
 func (x *AuthorizeRequest) WhichOperation() case_AuthorizeRequest_Operation {
 	if x == nil {
@@ -285,6 +349,10 @@ func (x *AuthorizeRequest) WhichOperation() case_AuthorizeRequest_Operation {
 	switch x.xxx_hidden_Operation.(type) {
 	case *authorizeRequest_GetSecrets:
 		return AuthorizeRequest_GetSecrets_case
+	case *authorizeRequest_AddTrustedCertificate:
+		return AuthorizeRequest_AddTrustedCertificate_case
+	case *authorizeRequest_DeleteTrustedCertificate:
+		return AuthorizeRequest_DeleteTrustedCertificate_case
 	default:
 		return AuthorizeRequest_Operation_not_set_case
 	}
@@ -297,7 +365,9 @@ type AuthorizeRequest_builder struct {
 	// The operation to authorize; required.
 
 	// Fields of oneof xxx_hidden_Operation:
-	GetSecrets *GetSecretsOperation
+	GetSecrets               *GetSecretsOperation
+	AddTrustedCertificate    *AddTrustedCertificateOperation
+	DeleteTrustedCertificate *DeleteTrustedCertificateOperation
 	// -- end of xxx_hidden_Operation
 }
 
@@ -308,6 +378,12 @@ func (b0 AuthorizeRequest_builder) Build() *AuthorizeRequest {
 	x.xxx_hidden_Requester = b.Requester
 	if b.GetSecrets != nil {
 		x.xxx_hidden_Operation = &authorizeRequest_GetSecrets{b.GetSecrets}
+	}
+	if b.AddTrustedCertificate != nil {
+		x.xxx_hidden_Operation = &authorizeRequest_AddTrustedCertificate{b.AddTrustedCertificate}
+	}
+	if b.DeleteTrustedCertificate != nil {
+		x.xxx_hidden_Operation = &authorizeRequest_DeleteTrustedCertificate{b.DeleteTrustedCertificate}
 	}
 	return m0
 }
@@ -330,7 +406,19 @@ type authorizeRequest_GetSecrets struct {
 	GetSecrets *GetSecretsOperation `protobuf:"bytes,2,opt,name=get_secrets,json=getSecrets,oneof"`
 }
 
+type authorizeRequest_AddTrustedCertificate struct {
+	AddTrustedCertificate *AddTrustedCertificateOperation `protobuf:"bytes,3,opt,name=add_trusted_certificate,json=addTrustedCertificate,oneof"`
+}
+
+type authorizeRequest_DeleteTrustedCertificate struct {
+	DeleteTrustedCertificate *DeleteTrustedCertificateOperation `protobuf:"bytes,4,opt,name=delete_trusted_certificate,json=deleteTrustedCertificate,oneof"`
+}
+
 func (*authorizeRequest_GetSecrets) isAuthorizeRequest_Operation() {}
+
+func (*authorizeRequest_AddTrustedCertificate) isAuthorizeRequest_Operation() {}
+
+func (*authorizeRequest_DeleteTrustedCertificate) isAuthorizeRequest_Operation() {}
 
 type GetSecretsOperation struct {
 	state               protoimpl.MessageState `protogen:"opaque.v1"`
@@ -390,6 +478,566 @@ func (b0 GetSecretsOperation_builder) Build() *GetSecretsOperation {
 	return m0
 }
 
+// Trusts a code-signing certificate for applications it signed, or one
+// binary signed ad hoc.
+type AddTrustedCertificateOperation struct {
+	state                  protoimpl.MessageState                       `protogen:"opaque.v1"`
+	xxx_hidden_Certificate isAddTrustedCertificateOperation_Certificate `protobuf_oneof:"certificate"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AddTrustedCertificateOperation) Reset() {
+	*x = AddTrustedCertificateOperation{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddTrustedCertificateOperation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddTrustedCertificateOperation) ProtoMessage() {}
+
+func (x *AddTrustedCertificateOperation) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AddTrustedCertificateOperation) GetDarwin() *AddTrustedCertificateOperation_DarwinCertificate {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Certificate.(*addTrustedCertificateOperation_Darwin); ok {
+			return x.Darwin
+		}
+	}
+	return nil
+}
+
+func (x *AddTrustedCertificateOperation) GetDarwinAdHocBinary() *AddTrustedCertificateOperation_DarwinAdHocBinary {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Certificate.(*addTrustedCertificateOperation_DarwinAdHocBinary_); ok {
+			return x.DarwinAdHocBinary
+		}
+	}
+	return nil
+}
+
+func (x *AddTrustedCertificateOperation) SetDarwin(v *AddTrustedCertificateOperation_DarwinCertificate) {
+	if v == nil {
+		x.xxx_hidden_Certificate = nil
+		return
+	}
+	x.xxx_hidden_Certificate = &addTrustedCertificateOperation_Darwin{v}
+}
+
+func (x *AddTrustedCertificateOperation) SetDarwinAdHocBinary(v *AddTrustedCertificateOperation_DarwinAdHocBinary) {
+	if v == nil {
+		x.xxx_hidden_Certificate = nil
+		return
+	}
+	x.xxx_hidden_Certificate = &addTrustedCertificateOperation_DarwinAdHocBinary_{v}
+}
+
+func (x *AddTrustedCertificateOperation) HasCertificate() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Certificate != nil
+}
+
+func (x *AddTrustedCertificateOperation) HasDarwin() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Certificate.(*addTrustedCertificateOperation_Darwin)
+	return ok
+}
+
+func (x *AddTrustedCertificateOperation) HasDarwinAdHocBinary() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Certificate.(*addTrustedCertificateOperation_DarwinAdHocBinary_)
+	return ok
+}
+
+func (x *AddTrustedCertificateOperation) ClearCertificate() {
+	x.xxx_hidden_Certificate = nil
+}
+
+func (x *AddTrustedCertificateOperation) ClearDarwin() {
+	if _, ok := x.xxx_hidden_Certificate.(*addTrustedCertificateOperation_Darwin); ok {
+		x.xxx_hidden_Certificate = nil
+	}
+}
+
+func (x *AddTrustedCertificateOperation) ClearDarwinAdHocBinary() {
+	if _, ok := x.xxx_hidden_Certificate.(*addTrustedCertificateOperation_DarwinAdHocBinary_); ok {
+		x.xxx_hidden_Certificate = nil
+	}
+}
+
+const AddTrustedCertificateOperation_Certificate_not_set_case case_AddTrustedCertificateOperation_Certificate = 0
+const AddTrustedCertificateOperation_Darwin_case case_AddTrustedCertificateOperation_Certificate = 1
+const AddTrustedCertificateOperation_DarwinAdHocBinary_case case_AddTrustedCertificateOperation_Certificate = 2
+
+func (x *AddTrustedCertificateOperation) WhichCertificate() case_AddTrustedCertificateOperation_Certificate {
+	if x == nil {
+		return AddTrustedCertificateOperation_Certificate_not_set_case
+	}
+	switch x.xxx_hidden_Certificate.(type) {
+	case *addTrustedCertificateOperation_Darwin:
+		return AddTrustedCertificateOperation_Darwin_case
+	case *addTrustedCertificateOperation_DarwinAdHocBinary_:
+		return AddTrustedCertificateOperation_DarwinAdHocBinary_case
+	default:
+		return AddTrustedCertificateOperation_Certificate_not_set_case
+	}
+}
+
+type AddTrustedCertificateOperation_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// What to trust, per host OS; required.
+
+	// Fields of oneof xxx_hidden_Certificate:
+	Darwin            *AddTrustedCertificateOperation_DarwinCertificate
+	DarwinAdHocBinary *AddTrustedCertificateOperation_DarwinAdHocBinary
+	// -- end of xxx_hidden_Certificate
+}
+
+func (b0 AddTrustedCertificateOperation_builder) Build() *AddTrustedCertificateOperation {
+	m0 := &AddTrustedCertificateOperation{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Darwin != nil {
+		x.xxx_hidden_Certificate = &addTrustedCertificateOperation_Darwin{b.Darwin}
+	}
+	if b.DarwinAdHocBinary != nil {
+		x.xxx_hidden_Certificate = &addTrustedCertificateOperation_DarwinAdHocBinary_{b.DarwinAdHocBinary}
+	}
+	return m0
+}
+
+type case_AddTrustedCertificateOperation_Certificate protoreflect.FieldNumber
+
+func (x case_AddTrustedCertificateOperation_Certificate) String() string {
+	md := file_accesscontrol_v1_api_proto_msgTypes[2].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
+type isAddTrustedCertificateOperation_Certificate interface {
+	isAddTrustedCertificateOperation_Certificate()
+}
+
+type addTrustedCertificateOperation_Darwin struct {
+	Darwin *AddTrustedCertificateOperation_DarwinCertificate `protobuf:"bytes,1,opt,name=darwin,oneof"`
+}
+
+type addTrustedCertificateOperation_DarwinAdHocBinary_ struct {
+	DarwinAdHocBinary *AddTrustedCertificateOperation_DarwinAdHocBinary `protobuf:"bytes,2,opt,name=darwin_ad_hoc_binary,json=darwinAdHocBinary,oneof"`
+}
+
+func (*addTrustedCertificateOperation_Darwin) isAddTrustedCertificateOperation_Certificate() {}
+
+func (*addTrustedCertificateOperation_DarwinAdHocBinary_) isAddTrustedCertificateOperation_Certificate() {
+}
+
+// Removes a trusted certificate, applications of one, or a trusted binary.
+type DeleteTrustedCertificateOperation struct {
+	state                  protoimpl.MessageState                          `protogen:"opaque.v1"`
+	xxx_hidden_Certificate isDeleteTrustedCertificateOperation_Certificate `protobuf_oneof:"certificate"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DeleteTrustedCertificateOperation) Reset() {
+	*x = DeleteTrustedCertificateOperation{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteTrustedCertificateOperation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteTrustedCertificateOperation) ProtoMessage() {}
+
+func (x *DeleteTrustedCertificateOperation) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DeleteTrustedCertificateOperation) GetDarwin() *DeleteTrustedCertificateOperation_DarwinCertificate {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Certificate.(*deleteTrustedCertificateOperation_Darwin); ok {
+			return x.Darwin
+		}
+	}
+	return nil
+}
+
+func (x *DeleteTrustedCertificateOperation) GetDarwinAdHocBinary() *DeleteTrustedCertificateOperation_DarwinAdHocBinary {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Certificate.(*deleteTrustedCertificateOperation_DarwinAdHocBinary_); ok {
+			return x.DarwinAdHocBinary
+		}
+	}
+	return nil
+}
+
+func (x *DeleteTrustedCertificateOperation) SetDarwin(v *DeleteTrustedCertificateOperation_DarwinCertificate) {
+	if v == nil {
+		x.xxx_hidden_Certificate = nil
+		return
+	}
+	x.xxx_hidden_Certificate = &deleteTrustedCertificateOperation_Darwin{v}
+}
+
+func (x *DeleteTrustedCertificateOperation) SetDarwinAdHocBinary(v *DeleteTrustedCertificateOperation_DarwinAdHocBinary) {
+	if v == nil {
+		x.xxx_hidden_Certificate = nil
+		return
+	}
+	x.xxx_hidden_Certificate = &deleteTrustedCertificateOperation_DarwinAdHocBinary_{v}
+}
+
+func (x *DeleteTrustedCertificateOperation) HasCertificate() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Certificate != nil
+}
+
+func (x *DeleteTrustedCertificateOperation) HasDarwin() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Certificate.(*deleteTrustedCertificateOperation_Darwin)
+	return ok
+}
+
+func (x *DeleteTrustedCertificateOperation) HasDarwinAdHocBinary() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Certificate.(*deleteTrustedCertificateOperation_DarwinAdHocBinary_)
+	return ok
+}
+
+func (x *DeleteTrustedCertificateOperation) ClearCertificate() {
+	x.xxx_hidden_Certificate = nil
+}
+
+func (x *DeleteTrustedCertificateOperation) ClearDarwin() {
+	if _, ok := x.xxx_hidden_Certificate.(*deleteTrustedCertificateOperation_Darwin); ok {
+		x.xxx_hidden_Certificate = nil
+	}
+}
+
+func (x *DeleteTrustedCertificateOperation) ClearDarwinAdHocBinary() {
+	if _, ok := x.xxx_hidden_Certificate.(*deleteTrustedCertificateOperation_DarwinAdHocBinary_); ok {
+		x.xxx_hidden_Certificate = nil
+	}
+}
+
+const DeleteTrustedCertificateOperation_Certificate_not_set_case case_DeleteTrustedCertificateOperation_Certificate = 0
+const DeleteTrustedCertificateOperation_Darwin_case case_DeleteTrustedCertificateOperation_Certificate = 1
+const DeleteTrustedCertificateOperation_DarwinAdHocBinary_case case_DeleteTrustedCertificateOperation_Certificate = 2
+
+func (x *DeleteTrustedCertificateOperation) WhichCertificate() case_DeleteTrustedCertificateOperation_Certificate {
+	if x == nil {
+		return DeleteTrustedCertificateOperation_Certificate_not_set_case
+	}
+	switch x.xxx_hidden_Certificate.(type) {
+	case *deleteTrustedCertificateOperation_Darwin:
+		return DeleteTrustedCertificateOperation_Darwin_case
+	case *deleteTrustedCertificateOperation_DarwinAdHocBinary_:
+		return DeleteTrustedCertificateOperation_DarwinAdHocBinary_case
+	default:
+		return DeleteTrustedCertificateOperation_Certificate_not_set_case
+	}
+}
+
+type DeleteTrustedCertificateOperation_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// What to remove, per host OS; required.
+
+	// Fields of oneof xxx_hidden_Certificate:
+	Darwin            *DeleteTrustedCertificateOperation_DarwinCertificate
+	DarwinAdHocBinary *DeleteTrustedCertificateOperation_DarwinAdHocBinary
+	// -- end of xxx_hidden_Certificate
+}
+
+func (b0 DeleteTrustedCertificateOperation_builder) Build() *DeleteTrustedCertificateOperation {
+	m0 := &DeleteTrustedCertificateOperation{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Darwin != nil {
+		x.xxx_hidden_Certificate = &deleteTrustedCertificateOperation_Darwin{b.Darwin}
+	}
+	if b.DarwinAdHocBinary != nil {
+		x.xxx_hidden_Certificate = &deleteTrustedCertificateOperation_DarwinAdHocBinary_{b.DarwinAdHocBinary}
+	}
+	return m0
+}
+
+type case_DeleteTrustedCertificateOperation_Certificate protoreflect.FieldNumber
+
+func (x case_DeleteTrustedCertificateOperation_Certificate) String() string {
+	md := file_accesscontrol_v1_api_proto_msgTypes[3].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
+type isDeleteTrustedCertificateOperation_Certificate interface {
+	isDeleteTrustedCertificateOperation_Certificate()
+}
+
+type deleteTrustedCertificateOperation_Darwin struct {
+	Darwin *DeleteTrustedCertificateOperation_DarwinCertificate `protobuf:"bytes,1,opt,name=darwin,oneof"`
+}
+
+type deleteTrustedCertificateOperation_DarwinAdHocBinary_ struct {
+	DarwinAdHocBinary *DeleteTrustedCertificateOperation_DarwinAdHocBinary `protobuf:"bytes,2,opt,name=darwin_ad_hoc_binary,json=darwinAdHocBinary,oneof"`
+}
+
+func (*deleteTrustedCertificateOperation_Darwin) isDeleteTrustedCertificateOperation_Certificate() {}
+
+func (*deleteTrustedCertificateOperation_DarwinAdHocBinary_) isDeleteTrustedCertificateOperation_Certificate() {
+}
+
+// A code-signing certificate, described by the fields a person reads to
+// recognize it.
+type DarwinSigningCertificate struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FingerprintSha256  *string                `protobuf:"bytes,1,opt,name=fingerprint_sha256,json=fingerprintSha256"`
+	xxx_hidden_CommonName         *string                `protobuf:"bytes,2,opt,name=common_name,json=commonName"`
+	xxx_hidden_Organization       *string                `protobuf:"bytes,3,opt,name=organization"`
+	xxx_hidden_OrganizationalUnit *string                `protobuf:"bytes,4,opt,name=organizational_unit,json=organizationalUnit"`
+	xxx_hidden_ExpiresAt          *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *DarwinSigningCertificate) Reset() {
+	*x = DarwinSigningCertificate{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DarwinSigningCertificate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DarwinSigningCertificate) ProtoMessage() {}
+
+func (x *DarwinSigningCertificate) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DarwinSigningCertificate) GetFingerprintSha256() string {
+	if x != nil {
+		if x.xxx_hidden_FingerprintSha256 != nil {
+			return *x.xxx_hidden_FingerprintSha256
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DarwinSigningCertificate) GetCommonName() string {
+	if x != nil {
+		if x.xxx_hidden_CommonName != nil {
+			return *x.xxx_hidden_CommonName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DarwinSigningCertificate) GetOrganization() string {
+	if x != nil {
+		if x.xxx_hidden_Organization != nil {
+			return *x.xxx_hidden_Organization
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DarwinSigningCertificate) GetOrganizationalUnit() string {
+	if x != nil {
+		if x.xxx_hidden_OrganizationalUnit != nil {
+			return *x.xxx_hidden_OrganizationalUnit
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DarwinSigningCertificate) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ExpiresAt
+	}
+	return nil
+}
+
+func (x *DarwinSigningCertificate) SetFingerprintSha256(v string) {
+	x.xxx_hidden_FingerprintSha256 = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *DarwinSigningCertificate) SetCommonName(v string) {
+	x.xxx_hidden_CommonName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *DarwinSigningCertificate) SetOrganization(v string) {
+	x.xxx_hidden_Organization = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *DarwinSigningCertificate) SetOrganizationalUnit(v string) {
+	x.xxx_hidden_OrganizationalUnit = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *DarwinSigningCertificate) SetExpiresAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpiresAt = v
+}
+
+func (x *DarwinSigningCertificate) HasFingerprintSha256() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DarwinSigningCertificate) HasCommonName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DarwinSigningCertificate) HasOrganization() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DarwinSigningCertificate) HasOrganizationalUnit() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *DarwinSigningCertificate) HasExpiresAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpiresAt != nil
+}
+
+func (x *DarwinSigningCertificate) ClearFingerprintSha256() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FingerprintSha256 = nil
+}
+
+func (x *DarwinSigningCertificate) ClearCommonName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CommonName = nil
+}
+
+func (x *DarwinSigningCertificate) ClearOrganization() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Organization = nil
+}
+
+func (x *DarwinSigningCertificate) ClearOrganizationalUnit() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_OrganizationalUnit = nil
+}
+
+func (x *DarwinSigningCertificate) ClearExpiresAt() {
+	x.xxx_hidden_ExpiresAt = nil
+}
+
+type DarwinSigningCertificate_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The hex-encoded SHA-256 hash of the certificate's DER encoding.
+	FingerprintSha256 *string
+	// Subject common name; display only.
+	CommonName *string
+	// Subject organization; display only.
+	Organization *string
+	// Subject organizational unit: the Team ID on a certificate Apple issued.
+	OrganizationalUnit *string
+	// When the certificate expires.
+	ExpiresAt *timestamppb.Timestamp
+}
+
+func (b0 DarwinSigningCertificate_builder) Build() *DarwinSigningCertificate {
+	m0 := &DarwinSigningCertificate{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FingerprintSha256 != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_FingerprintSha256 = b.FingerprintSha256
+	}
+	if b.CommonName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_CommonName = b.CommonName
+	}
+	if b.Organization != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_Organization = b.Organization
+	}
+	if b.OrganizationalUnit != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_OrganizationalUnit = b.OrganizationalUnit
+	}
+	x.xxx_hidden_ExpiresAt = b.ExpiresAt
+	return m0
+}
+
 type AuthorizeResponse struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Decision    Decision               `protobuf:"varint,1,opt,name=decision,enum=accesscontrol.v1.Decision"`
@@ -402,7 +1050,7 @@ type AuthorizeResponse struct {
 
 func (x *AuthorizeResponse) Reset() {
 	*x = AuthorizeResponse{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[2]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -414,7 +1062,7 @@ func (x *AuthorizeResponse) String() string {
 func (*AuthorizeResponse) ProtoMessage() {}
 
 func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[2]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -509,7 +1157,7 @@ type Requester struct {
 
 func (x *Requester) Reset() {
 	*x = Requester{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[3]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -521,7 +1169,7 @@ func (x *Requester) String() string {
 func (*Requester) ProtoMessage() {}
 
 func (x *Requester) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[3]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -811,7 +1459,7 @@ func (b0 Requester_builder) Build() *Requester {
 type case_Requester_SigningInfo protoreflect.FieldNumber
 
 func (x case_Requester_SigningInfo) String() string {
-	md := file_accesscontrol_v1_api_proto_msgTypes[3].Descriptor()
+	md := file_accesscontrol_v1_api_proto_msgTypes[6].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -853,7 +1501,7 @@ type DarwinSigningInfo struct {
 
 func (x *DarwinSigningInfo) Reset() {
 	*x = DarwinSigningInfo{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[4]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -865,7 +1513,7 @@ func (x *DarwinSigningInfo) String() string {
 func (*DarwinSigningInfo) ProtoMessage() {}
 
 func (x *DarwinSigningInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[4]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -975,7 +1623,7 @@ type WindowsSigningInfo struct {
 
 func (x *WindowsSigningInfo) Reset() {
 	*x = WindowsSigningInfo{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[5]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -987,7 +1635,7 @@ func (x *WindowsSigningInfo) String() string {
 func (*WindowsSigningInfo) ProtoMessage() {}
 
 func (x *WindowsSigningInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[5]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1343,7 +1991,7 @@ type LinuxSigningInfo struct {
 
 func (x *LinuxSigningInfo) Reset() {
 	*x = LinuxSigningInfo{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[6]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1355,7 +2003,7 @@ func (x *LinuxSigningInfo) String() string {
 func (*LinuxSigningInfo) ProtoMessage() {}
 
 func (x *LinuxSigningInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[6]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1393,6 +2041,512 @@ func (b0 LinuxSigningInfo_builder) Build() *LinuxSigningInfo {
 	return m0
 }
 
+type AddTrustedCertificateOperation_DarwinCertificate struct {
+	state                   protoimpl.MessageState                               `protogen:"opaque.v1"`
+	xxx_hidden_Certificate  *DarwinSigningCertificate                            `protobuf:"bytes,1,opt,name=certificate"`
+	xxx_hidden_Applications *[]*AddTrustedCertificateOperation_DarwinApplication `protobuf:"bytes,2,rep,name=applications"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) Reset() {
+	*x = AddTrustedCertificateOperation_DarwinCertificate{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddTrustedCertificateOperation_DarwinCertificate) ProtoMessage() {}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) GetCertificate() *DarwinSigningCertificate {
+	if x != nil {
+		return x.xxx_hidden_Certificate
+	}
+	return nil
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) GetApplications() []*AddTrustedCertificateOperation_DarwinApplication {
+	if x != nil {
+		if x.xxx_hidden_Applications != nil {
+			return *x.xxx_hidden_Applications
+		}
+	}
+	return nil
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) SetCertificate(v *DarwinSigningCertificate) {
+	x.xxx_hidden_Certificate = v
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) SetApplications(v []*AddTrustedCertificateOperation_DarwinApplication) {
+	x.xxx_hidden_Applications = &v
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) HasCertificate() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Certificate != nil
+}
+
+func (x *AddTrustedCertificateOperation_DarwinCertificate) ClearCertificate() {
+	x.xxx_hidden_Certificate = nil
+}
+
+type AddTrustedCertificateOperation_DarwinCertificate_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Certificate *DarwinSigningCertificate
+	// Applications to trust. Without any, the operation lists the certificate
+	// and adds no trust.
+	Applications []*AddTrustedCertificateOperation_DarwinApplication
+}
+
+func (b0 AddTrustedCertificateOperation_DarwinCertificate_builder) Build() *AddTrustedCertificateOperation_DarwinCertificate {
+	m0 := &AddTrustedCertificateOperation_DarwinCertificate{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Certificate = b.Certificate
+	x.xxx_hidden_Applications = &b.Applications
+	return m0
+}
+
+type AddTrustedCertificateOperation_DarwinApplication struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Identifier  *string                `protobuf:"bytes,1,opt,name=identifier"`
+	xxx_hidden_Patterns    []string               `protobuf:"bytes,2,rep,name=patterns"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) Reset() {
+	*x = AddTrustedCertificateOperation_DarwinApplication{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddTrustedCertificateOperation_DarwinApplication) ProtoMessage() {}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) GetIdentifier() string {
+	if x != nil {
+		if x.xxx_hidden_Identifier != nil {
+			return *x.xxx_hidden_Identifier
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) GetPatterns() []string {
+	if x != nil {
+		return x.xxx_hidden_Patterns
+	}
+	return nil
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) SetIdentifier(v string) {
+	x.xxx_hidden_Identifier = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) SetPatterns(v []string) {
+	x.xxx_hidden_Patterns = v
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) HasIdentifier() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinApplication) ClearIdentifier() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Identifier = nil
+}
+
+type AddTrustedCertificateOperation_DarwinApplication_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Code-signing identifier, typically the bundle ID. "*" stands for every
+	// application the certificate signed.
+	Identifier *string
+	// Patterns of the secrets the application may get; at least one required.
+	Patterns []string
+}
+
+func (b0 AddTrustedCertificateOperation_DarwinApplication_builder) Build() *AddTrustedCertificateOperation_DarwinApplication {
+	m0 := &AddTrustedCertificateOperation_DarwinApplication{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Identifier != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Identifier = b.Identifier
+	}
+	x.xxx_hidden_Patterns = b.Patterns
+	return m0
+}
+
+type AddTrustedCertificateOperation_DarwinAdHocBinary struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CdHash      *string                `protobuf:"bytes,1,opt,name=cd_hash,json=cdHash"`
+	xxx_hidden_Identifier  *string                `protobuf:"bytes,2,opt,name=identifier"`
+	xxx_hidden_Patterns    []string               `protobuf:"bytes,3,rep,name=patterns"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) Reset() {
+	*x = AddTrustedCertificateOperation_DarwinAdHocBinary{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddTrustedCertificateOperation_DarwinAdHocBinary) ProtoMessage() {}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) GetCdHash() string {
+	if x != nil {
+		if x.xxx_hidden_CdHash != nil {
+			return *x.xxx_hidden_CdHash
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) GetIdentifier() string {
+	if x != nil {
+		if x.xxx_hidden_Identifier != nil {
+			return *x.xxx_hidden_Identifier
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) GetPatterns() []string {
+	if x != nil {
+		return x.xxx_hidden_Patterns
+	}
+	return nil
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) SetCdHash(v string) {
+	x.xxx_hidden_CdHash = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) SetIdentifier(v string) {
+	x.xxx_hidden_Identifier = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) SetPatterns(v []string) {
+	x.xxx_hidden_Patterns = v
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) HasCdHash() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) HasIdentifier() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) ClearCdHash() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CdHash = nil
+}
+
+func (x *AddTrustedCertificateOperation_DarwinAdHocBinary) ClearIdentifier() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Identifier = nil
+}
+
+type AddTrustedCertificateOperation_DarwinAdHocBinary_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Code directory hash, hex; pins an exact build.
+	CdHash *string
+	// Code-signing identifier.
+	Identifier *string
+	// Patterns of the secrets the binary may get; at least one required.
+	Patterns []string
+}
+
+func (b0 AddTrustedCertificateOperation_DarwinAdHocBinary_builder) Build() *AddTrustedCertificateOperation_DarwinAdHocBinary {
+	m0 := &AddTrustedCertificateOperation_DarwinAdHocBinary{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CdHash != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_CdHash = b.CdHash
+	}
+	if b.Identifier != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Identifier = b.Identifier
+	}
+	x.xxx_hidden_Patterns = b.Patterns
+	return m0
+}
+
+type DeleteTrustedCertificateOperation_DarwinCertificate struct {
+	state                   protoimpl.MessageState    `protogen:"opaque.v1"`
+	xxx_hidden_Certificate  *DarwinSigningCertificate `protobuf:"bytes,1,opt,name=certificate"`
+	xxx_hidden_Applications []string                  `protobuf:"bytes,2,rep,name=applications"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) Reset() {
+	*x = DeleteTrustedCertificateOperation_DarwinCertificate{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteTrustedCertificateOperation_DarwinCertificate) ProtoMessage() {}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) GetCertificate() *DarwinSigningCertificate {
+	if x != nil {
+		return x.xxx_hidden_Certificate
+	}
+	return nil
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) GetApplications() []string {
+	if x != nil {
+		return x.xxx_hidden_Applications
+	}
+	return nil
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) SetCertificate(v *DarwinSigningCertificate) {
+	x.xxx_hidden_Certificate = v
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) SetApplications(v []string) {
+	x.xxx_hidden_Applications = v
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) HasCertificate() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Certificate != nil
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinCertificate) ClearCertificate() {
+	x.xxx_hidden_Certificate = nil
+}
+
+type DeleteTrustedCertificateOperation_DarwinCertificate_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Certificate *DarwinSigningCertificate
+	// Identifiers of the applications to remove; "*" removes every one.
+	// Without any, the certificate itself is removed.
+	Applications []string
+}
+
+func (b0 DeleteTrustedCertificateOperation_DarwinCertificate_builder) Build() *DeleteTrustedCertificateOperation_DarwinCertificate {
+	m0 := &DeleteTrustedCertificateOperation_DarwinCertificate{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Certificate = b.Certificate
+	x.xxx_hidden_Applications = b.Applications
+	return m0
+}
+
+type DeleteTrustedCertificateOperation_DarwinAdHocBinary struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CdHash      *string                `protobuf:"bytes,1,opt,name=cd_hash,json=cdHash"`
+	xxx_hidden_Identifier  *string                `protobuf:"bytes,2,opt,name=identifier"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) Reset() {
+	*x = DeleteTrustedCertificateOperation_DarwinAdHocBinary{}
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteTrustedCertificateOperation_DarwinAdHocBinary) ProtoMessage() {}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) ProtoReflect() protoreflect.Message {
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) GetCdHash() string {
+	if x != nil {
+		if x.xxx_hidden_CdHash != nil {
+			return *x.xxx_hidden_CdHash
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) GetIdentifier() string {
+	if x != nil {
+		if x.xxx_hidden_Identifier != nil {
+			return *x.xxx_hidden_Identifier
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) SetCdHash(v string) {
+	x.xxx_hidden_CdHash = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) SetIdentifier(v string) {
+	x.xxx_hidden_Identifier = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) HasCdHash() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) HasIdentifier() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) ClearCdHash() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CdHash = nil
+}
+
+func (x *DeleteTrustedCertificateOperation_DarwinAdHocBinary) ClearIdentifier() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Identifier = nil
+}
+
+type DeleteTrustedCertificateOperation_DarwinAdHocBinary_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Code directory hash, hex; pins an exact build.
+	CdHash *string
+	// Code-signing identifier.
+	Identifier *string
+}
+
+func (b0 DeleteTrustedCertificateOperation_DarwinAdHocBinary_builder) Build() *DeleteTrustedCertificateOperation_DarwinAdHocBinary {
+	m0 := &DeleteTrustedCertificateOperation_DarwinAdHocBinary{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CdHash != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_CdHash = b.CdHash
+	}
+	if b.Identifier != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Identifier = b.Identifier
+	}
+	return m0
+}
+
 // Verified code-signing identity of one process.
 type DarwinSigningInfo_SigningIdentity struct {
 	state                        protoimpl.MessageState   `protogen:"opaque.v1"`
@@ -1414,7 +2568,7 @@ type DarwinSigningInfo_SigningIdentity struct {
 
 func (x *DarwinSigningInfo_SigningIdentity) Reset() {
 	*x = DarwinSigningInfo_SigningIdentity{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1426,7 +2580,7 @@ func (x *DarwinSigningInfo_SigningIdentity) String() string {
 func (*DarwinSigningInfo_SigningIdentity) ProtoMessage() {}
 
 func (x *DarwinSigningInfo_SigningIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[7]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1802,7 +2956,7 @@ type DarwinSigningInfo_ProcessNode struct {
 
 func (x *DarwinSigningInfo_ProcessNode) Reset() {
 	*x = DarwinSigningInfo_ProcessNode{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1814,7 +2968,7 @@ func (x *DarwinSigningInfo_ProcessNode) String() string {
 func (*DarwinSigningInfo_ProcessNode) ProtoMessage() {}
 
 func (x *DarwinSigningInfo_ProcessNode) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[8]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2085,7 +3239,7 @@ type LinuxSigningInfo_Signer struct {
 
 func (x *LinuxSigningInfo_Signer) Reset() {
 	*x = LinuxSigningInfo_Signer{}
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2097,7 +3251,7 @@ func (x *LinuxSigningInfo_Signer) String() string {
 func (*LinuxSigningInfo_Signer) ProtoMessage() {}
 
 func (x *LinuxSigningInfo_Signer) ProtoReflect() protoreflect.Message {
-	mi := &file_accesscontrol_v1_api_proto_msgTypes[9]
+	mi := &file_accesscontrol_v1_api_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2442,14 +3596,54 @@ var File_accesscontrol_v1_api_proto protoreflect.FileDescriptor
 
 const file_accesscontrol_v1_api_proto_rawDesc = "" +
 	"\n" +
-	"\x1aaccesscontrol/v1/api.proto\x12\x10accesscontrol.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa4\x01\n" +
+	"\x1aaccesscontrol/v1/api.proto\x12\x10accesscontrol.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x85\x03\n" +
 	"\x10AuthorizeRequest\x129\n" +
 	"\trequester\x18\x01 \x01(\v2\x1b.accesscontrol.v1.RequesterR\trequester\x12H\n" +
 	"\vget_secrets\x18\x02 \x01(\v2%.accesscontrol.v1.GetSecretsOperationH\x00R\n" +
-	"getSecretsB\v\n" +
+	"getSecrets\x12j\n" +
+	"\x17add_trusted_certificate\x18\x03 \x01(\v20.accesscontrol.v1.AddTrustedCertificateOperationH\x00R\x15addTrustedCertificate\x12s\n" +
+	"\x1adelete_trusted_certificate\x18\x04 \x01(\v23.accesscontrol.v1.DeleteTrustedCertificateOperationH\x00R\x18deleteTrustedCertificateB\v\n" +
 	"\toperation\"1\n" +
 	"\x13GetSecretsOperation\x12\x1a\n" +
-	"\bpatterns\x18\x01 \x03(\tR\bpatterns\"\x86\x01\n" +
+	"\bpatterns\x18\x01 \x03(\tR\bpatterns\"\x8b\x05\n" +
+	"\x1eAddTrustedCertificateOperation\x12\\\n" +
+	"\x06darwin\x18\x01 \x01(\v2B.accesscontrol.v1.AddTrustedCertificateOperation.DarwinCertificateH\x00R\x06darwin\x12u\n" +
+	"\x14darwin_ad_hoc_binary\x18\x02 \x01(\v2B.accesscontrol.v1.AddTrustedCertificateOperation.DarwinAdHocBinaryH\x00R\x11darwinAdHocBinary\x1a\xc9\x01\n" +
+	"\x11DarwinCertificate\x12L\n" +
+	"\vcertificate\x18\x01 \x01(\v2*.accesscontrol.v1.DarwinSigningCertificateR\vcertificate\x12f\n" +
+	"\fapplications\x18\x02 \x03(\v2B.accesscontrol.v1.AddTrustedCertificateOperation.DarwinApplicationR\fapplications\x1aO\n" +
+	"\x11DarwinApplication\x12\x1e\n" +
+	"\n" +
+	"identifier\x18\x01 \x01(\tR\n" +
+	"identifier\x12\x1a\n" +
+	"\bpatterns\x18\x02 \x03(\tR\bpatterns\x1ah\n" +
+	"\x11DarwinAdHocBinary\x12\x17\n" +
+	"\acd_hash\x18\x01 \x01(\tR\x06cdHash\x12\x1e\n" +
+	"\n" +
+	"identifier\x18\x02 \x01(\tR\n" +
+	"identifier\x12\x1a\n" +
+	"\bpatterns\x18\x03 \x03(\tR\bpatternsB\r\n" +
+	"\vcertificate\"\xe3\x03\n" +
+	"!DeleteTrustedCertificateOperation\x12_\n" +
+	"\x06darwin\x18\x01 \x01(\v2E.accesscontrol.v1.DeleteTrustedCertificateOperation.DarwinCertificateH\x00R\x06darwin\x12x\n" +
+	"\x14darwin_ad_hoc_binary\x18\x02 \x01(\v2E.accesscontrol.v1.DeleteTrustedCertificateOperation.DarwinAdHocBinaryH\x00R\x11darwinAdHocBinary\x1a\x85\x01\n" +
+	"\x11DarwinCertificate\x12L\n" +
+	"\vcertificate\x18\x01 \x01(\v2*.accesscontrol.v1.DarwinSigningCertificateR\vcertificate\x12\"\n" +
+	"\fapplications\x18\x02 \x03(\tR\fapplications\x1aL\n" +
+	"\x11DarwinAdHocBinary\x12\x17\n" +
+	"\acd_hash\x18\x01 \x01(\tR\x06cdHash\x12\x1e\n" +
+	"\n" +
+	"identifier\x18\x02 \x01(\tR\n" +
+	"identifierB\r\n" +
+	"\vcertificate\"\xfa\x01\n" +
+	"\x18DarwinSigningCertificate\x12-\n" +
+	"\x12fingerprint_sha256\x18\x01 \x01(\tR\x11fingerprintSha256\x12\x1f\n" +
+	"\vcommon_name\x18\x02 \x01(\tR\n" +
+	"commonName\x12\"\n" +
+	"\forganization\x18\x03 \x01(\tR\forganization\x12/\n" +
+	"\x13organizational_unit\x18\x04 \x01(\tR\x12organizationalUnit\x129\n" +
+	"\n" +
+	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x86\x01\n" +
 	"\x11AuthorizeResponse\x126\n" +
 	"\bdecision\x18\x01 \x01(\x0e2\x1a.accesscontrol.v1.DecisionR\bdecision\x129\n" +
 	"\n" +
@@ -2542,46 +3736,64 @@ const file_accesscontrol_v1_api_proto_rawDesc = "" +
 	"\x14com.accesscontrol.v1B\bApiProtoP\x01ZLgithub.com/docker/secrets-engine/plugin/api/accesscontrol/v1;accesscontrolv1\xa2\x02\x03AXX\xaa\x02\x10Accesscontrol.V1\xca\x02\x10Accesscontrol\\V1\xe2\x02\x1cAccesscontrol\\V1\\GPBMetadata\xea\x02\x11Accesscontrol::V1b\beditionsp\xe8\a"
 
 var file_accesscontrol_v1_api_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_accesscontrol_v1_api_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_accesscontrol_v1_api_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_accesscontrol_v1_api_proto_goTypes = []any{
-	(Decision)(0),                             // 0: accesscontrol.v1.Decision
-	(DarwinSigningInfo_Anchor)(0),             // 1: accesscontrol.v1.DarwinSigningInfo.Anchor
-	(WindowsSigningInfo_IntegrityLevel)(0),    // 2: accesscontrol.v1.WindowsSigningInfo.IntegrityLevel
-	(*AuthorizeRequest)(nil),                  // 3: accesscontrol.v1.AuthorizeRequest
-	(*GetSecretsOperation)(nil),               // 4: accesscontrol.v1.GetSecretsOperation
-	(*AuthorizeResponse)(nil),                 // 5: accesscontrol.v1.AuthorizeResponse
-	(*Requester)(nil),                         // 6: accesscontrol.v1.Requester
-	(*DarwinSigningInfo)(nil),                 // 7: accesscontrol.v1.DarwinSigningInfo
-	(*WindowsSigningInfo)(nil),                // 8: accesscontrol.v1.WindowsSigningInfo
-	(*LinuxSigningInfo)(nil),                  // 9: accesscontrol.v1.LinuxSigningInfo
-	(*DarwinSigningInfo_SigningIdentity)(nil), // 10: accesscontrol.v1.DarwinSigningInfo.SigningIdentity
-	(*DarwinSigningInfo_ProcessNode)(nil),     // 11: accesscontrol.v1.DarwinSigningInfo.ProcessNode
-	(*LinuxSigningInfo_Signer)(nil),           // 12: accesscontrol.v1.LinuxSigningInfo.Signer
-	(*timestamppb.Timestamp)(nil),             // 13: google.protobuf.Timestamp
+	(Decision)(0),                                               // 0: accesscontrol.v1.Decision
+	(DarwinSigningInfo_Anchor)(0),                               // 1: accesscontrol.v1.DarwinSigningInfo.Anchor
+	(WindowsSigningInfo_IntegrityLevel)(0),                      // 2: accesscontrol.v1.WindowsSigningInfo.IntegrityLevel
+	(*AuthorizeRequest)(nil),                                    // 3: accesscontrol.v1.AuthorizeRequest
+	(*GetSecretsOperation)(nil),                                 // 4: accesscontrol.v1.GetSecretsOperation
+	(*AddTrustedCertificateOperation)(nil),                      // 5: accesscontrol.v1.AddTrustedCertificateOperation
+	(*DeleteTrustedCertificateOperation)(nil),                   // 6: accesscontrol.v1.DeleteTrustedCertificateOperation
+	(*DarwinSigningCertificate)(nil),                            // 7: accesscontrol.v1.DarwinSigningCertificate
+	(*AuthorizeResponse)(nil),                                   // 8: accesscontrol.v1.AuthorizeResponse
+	(*Requester)(nil),                                           // 9: accesscontrol.v1.Requester
+	(*DarwinSigningInfo)(nil),                                   // 10: accesscontrol.v1.DarwinSigningInfo
+	(*WindowsSigningInfo)(nil),                                  // 11: accesscontrol.v1.WindowsSigningInfo
+	(*LinuxSigningInfo)(nil),                                    // 12: accesscontrol.v1.LinuxSigningInfo
+	(*AddTrustedCertificateOperation_DarwinCertificate)(nil),    // 13: accesscontrol.v1.AddTrustedCertificateOperation.DarwinCertificate
+	(*AddTrustedCertificateOperation_DarwinApplication)(nil),    // 14: accesscontrol.v1.AddTrustedCertificateOperation.DarwinApplication
+	(*AddTrustedCertificateOperation_DarwinAdHocBinary)(nil),    // 15: accesscontrol.v1.AddTrustedCertificateOperation.DarwinAdHocBinary
+	(*DeleteTrustedCertificateOperation_DarwinCertificate)(nil), // 16: accesscontrol.v1.DeleteTrustedCertificateOperation.DarwinCertificate
+	(*DeleteTrustedCertificateOperation_DarwinAdHocBinary)(nil), // 17: accesscontrol.v1.DeleteTrustedCertificateOperation.DarwinAdHocBinary
+	(*DarwinSigningInfo_SigningIdentity)(nil),                   // 18: accesscontrol.v1.DarwinSigningInfo.SigningIdentity
+	(*DarwinSigningInfo_ProcessNode)(nil),                       // 19: accesscontrol.v1.DarwinSigningInfo.ProcessNode
+	(*LinuxSigningInfo_Signer)(nil),                             // 20: accesscontrol.v1.LinuxSigningInfo.Signer
+	(*timestamppb.Timestamp)(nil),                               // 21: google.protobuf.Timestamp
 }
 var file_accesscontrol_v1_api_proto_depIdxs = []int32{
-	6,  // 0: accesscontrol.v1.AuthorizeRequest.requester:type_name -> accesscontrol.v1.Requester
+	9,  // 0: accesscontrol.v1.AuthorizeRequest.requester:type_name -> accesscontrol.v1.Requester
 	4,  // 1: accesscontrol.v1.AuthorizeRequest.get_secrets:type_name -> accesscontrol.v1.GetSecretsOperation
-	0,  // 2: accesscontrol.v1.AuthorizeResponse.decision:type_name -> accesscontrol.v1.Decision
-	13, // 3: accesscontrol.v1.AuthorizeResponse.expires_at:type_name -> google.protobuf.Timestamp
-	7,  // 4: accesscontrol.v1.Requester.darwin:type_name -> accesscontrol.v1.DarwinSigningInfo
-	8,  // 5: accesscontrol.v1.Requester.windows:type_name -> accesscontrol.v1.WindowsSigningInfo
-	9,  // 6: accesscontrol.v1.Requester.linux:type_name -> accesscontrol.v1.LinuxSigningInfo
-	10, // 7: accesscontrol.v1.DarwinSigningInfo.root:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
-	10, // 8: accesscontrol.v1.DarwinSigningInfo.leaf:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
-	11, // 9: accesscontrol.v1.DarwinSigningInfo.chain:type_name -> accesscontrol.v1.DarwinSigningInfo.ProcessNode
-	2,  // 10: accesscontrol.v1.WindowsSigningInfo.integrity:type_name -> accesscontrol.v1.WindowsSigningInfo.IntegrityLevel
-	12, // 11: accesscontrol.v1.LinuxSigningInfo.signers:type_name -> accesscontrol.v1.LinuxSigningInfo.Signer
-	1,  // 12: accesscontrol.v1.DarwinSigningInfo.SigningIdentity.anchor:type_name -> accesscontrol.v1.DarwinSigningInfo.Anchor
-	13, // 13: accesscontrol.v1.DarwinSigningInfo.ProcessNode.mtime:type_name -> google.protobuf.Timestamp
-	13, // 14: accesscontrol.v1.LinuxSigningInfo.Signer.integrated_time:type_name -> google.protobuf.Timestamp
-	3,  // 15: accesscontrol.v1.AccessControlService.Authorize:input_type -> accesscontrol.v1.AuthorizeRequest
-	5,  // 16: accesscontrol.v1.AccessControlService.Authorize:output_type -> accesscontrol.v1.AuthorizeResponse
-	16, // [16:17] is the sub-list for method output_type
-	15, // [15:16] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	5,  // 2: accesscontrol.v1.AuthorizeRequest.add_trusted_certificate:type_name -> accesscontrol.v1.AddTrustedCertificateOperation
+	6,  // 3: accesscontrol.v1.AuthorizeRequest.delete_trusted_certificate:type_name -> accesscontrol.v1.DeleteTrustedCertificateOperation
+	13, // 4: accesscontrol.v1.AddTrustedCertificateOperation.darwin:type_name -> accesscontrol.v1.AddTrustedCertificateOperation.DarwinCertificate
+	15, // 5: accesscontrol.v1.AddTrustedCertificateOperation.darwin_ad_hoc_binary:type_name -> accesscontrol.v1.AddTrustedCertificateOperation.DarwinAdHocBinary
+	16, // 6: accesscontrol.v1.DeleteTrustedCertificateOperation.darwin:type_name -> accesscontrol.v1.DeleteTrustedCertificateOperation.DarwinCertificate
+	17, // 7: accesscontrol.v1.DeleteTrustedCertificateOperation.darwin_ad_hoc_binary:type_name -> accesscontrol.v1.DeleteTrustedCertificateOperation.DarwinAdHocBinary
+	21, // 8: accesscontrol.v1.DarwinSigningCertificate.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 9: accesscontrol.v1.AuthorizeResponse.decision:type_name -> accesscontrol.v1.Decision
+	21, // 10: accesscontrol.v1.AuthorizeResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 11: accesscontrol.v1.Requester.darwin:type_name -> accesscontrol.v1.DarwinSigningInfo
+	11, // 12: accesscontrol.v1.Requester.windows:type_name -> accesscontrol.v1.WindowsSigningInfo
+	12, // 13: accesscontrol.v1.Requester.linux:type_name -> accesscontrol.v1.LinuxSigningInfo
+	18, // 14: accesscontrol.v1.DarwinSigningInfo.root:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
+	18, // 15: accesscontrol.v1.DarwinSigningInfo.leaf:type_name -> accesscontrol.v1.DarwinSigningInfo.SigningIdentity
+	19, // 16: accesscontrol.v1.DarwinSigningInfo.chain:type_name -> accesscontrol.v1.DarwinSigningInfo.ProcessNode
+	2,  // 17: accesscontrol.v1.WindowsSigningInfo.integrity:type_name -> accesscontrol.v1.WindowsSigningInfo.IntegrityLevel
+	20, // 18: accesscontrol.v1.LinuxSigningInfo.signers:type_name -> accesscontrol.v1.LinuxSigningInfo.Signer
+	7,  // 19: accesscontrol.v1.AddTrustedCertificateOperation.DarwinCertificate.certificate:type_name -> accesscontrol.v1.DarwinSigningCertificate
+	14, // 20: accesscontrol.v1.AddTrustedCertificateOperation.DarwinCertificate.applications:type_name -> accesscontrol.v1.AddTrustedCertificateOperation.DarwinApplication
+	7,  // 21: accesscontrol.v1.DeleteTrustedCertificateOperation.DarwinCertificate.certificate:type_name -> accesscontrol.v1.DarwinSigningCertificate
+	1,  // 22: accesscontrol.v1.DarwinSigningInfo.SigningIdentity.anchor:type_name -> accesscontrol.v1.DarwinSigningInfo.Anchor
+	21, // 23: accesscontrol.v1.DarwinSigningInfo.ProcessNode.mtime:type_name -> google.protobuf.Timestamp
+	21, // 24: accesscontrol.v1.LinuxSigningInfo.Signer.integrated_time:type_name -> google.protobuf.Timestamp
+	3,  // 25: accesscontrol.v1.AccessControlService.Authorize:input_type -> accesscontrol.v1.AuthorizeRequest
+	8,  // 26: accesscontrol.v1.AccessControlService.Authorize:output_type -> accesscontrol.v1.AuthorizeResponse
+	26, // [26:27] is the sub-list for method output_type
+	25, // [25:26] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_accesscontrol_v1_api_proto_init() }
@@ -2591,8 +3803,18 @@ func file_accesscontrol_v1_api_proto_init() {
 	}
 	file_accesscontrol_v1_api_proto_msgTypes[0].OneofWrappers = []any{
 		(*authorizeRequest_GetSecrets)(nil),
+		(*authorizeRequest_AddTrustedCertificate)(nil),
+		(*authorizeRequest_DeleteTrustedCertificate)(nil),
+	}
+	file_accesscontrol_v1_api_proto_msgTypes[2].OneofWrappers = []any{
+		(*addTrustedCertificateOperation_Darwin)(nil),
+		(*addTrustedCertificateOperation_DarwinAdHocBinary_)(nil),
 	}
 	file_accesscontrol_v1_api_proto_msgTypes[3].OneofWrappers = []any{
+		(*deleteTrustedCertificateOperation_Darwin)(nil),
+		(*deleteTrustedCertificateOperation_DarwinAdHocBinary_)(nil),
+	}
+	file_accesscontrol_v1_api_proto_msgTypes[6].OneofWrappers = []any{
 		(*requester_Darwin)(nil),
 		(*requester_Windows)(nil),
 		(*requester_Linux)(nil),
@@ -2603,7 +3825,7 @@ func file_accesscontrol_v1_api_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_accesscontrol_v1_api_proto_rawDesc), len(file_accesscontrol_v1_api_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   10,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
