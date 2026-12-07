@@ -1,5 +1,5 @@
 GIT_TAG?=dev
-GO_VERSION := $(shell sh -c "awk '/^go / { print \$$2 }' go.work")
+GO_VERSION := $(shell cat .go-version)
 
 # For latest version, see: https://github.com/bufbuild/buf/tags
 export BUF_VERSION := v1.56.0
