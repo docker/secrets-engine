@@ -52,3 +52,25 @@ ci: add fuzz workflow
 ## AI-assisted contributions
 
 AI-assisted issues and pull requests must follow the [AI usage policy](AI_POLICY.md).
+
+This repository asks for more detail in the AI disclosure than the shared
+policy does. Reviewers use it to judge how much of the change they must check
+by hand. In the issue or pull request description, name:
+
+- **Harness:** the agent or tool that ran the models, with its major and
+  minor version, such as Claude Code 2.1. Leave out the patch version.
+- For each model that worked on the change, including models that subagents
+  or review agents used:
+  - **Model:** the exact model ID, such as `claude-opus-5-5`, not only the
+    product name.
+  - **Provider:** where the model ran, such as the Anthropic API, Amazon
+    Bedrock, Google Vertex AI, OpenAI, or a local runtime.
+  - **Effort:** the reasoning effort or thinking setting, such as `low`,
+    `high`, or `max`. Write `default` if you did not set one.
+  - **Context window:** the size of the context window, such as 200K or 1M
+    tokens.
+- **Share of the work:** which parts the AI wrote, and what you reviewed or
+  tested yourself.
+
+The [pull request template](.github/pull_request_template.md) has a section
+for these fields. If you did not use AI, write `None` in that section.
