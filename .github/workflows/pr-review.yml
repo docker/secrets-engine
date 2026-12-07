@@ -2,16 +2,23 @@ name: PR Review
 on:
   issue_comment: # Enables /review command in PR comments
     types: [created]
-  pull_request_review_comment: # Captures feedback on review comments for learning
-    types: [created]
-  pull_request: # Triggers auto-review on PR open (same-repo branches only; fork PRs use /review)
-    types: [ready_for_review, opened, review_requested]
+  workflow_run:
+    workflows: ["PR Review - Trigger"]
+    types: [completed]
 
 permissions:
   contents: read # Required at top-level so `issue_comment` events can read repository contents.
 
 jobs:
   review:
+    if: |
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login != 'docker-agent' &&
+       github.event.comment.user.login != 'docker-agent[bot]' &&
+       github.event.comment.user.type != 'Bot' &&
+       !contains(github.event.comment.body, '<!-- docker-agent-review -->') &&
+       !contains(github.event.comment.body, '<!-- docker-agent-review-reply -->')) ||
+      github.event.workflow_run.conclusion == 'success'
     uses: docker/docker-agent-action/.github/workflows/review-pr.yml@3654ec391b070e247de2e2e3c1ff2519b6378b3a # v2.0.9
     # Scoped to the job so other jobs in this workflow are not over-permissioned
     permissions:
@@ -21,3 +28,5 @@ jobs:
       checks: write # (Optional) Show review progress as a check run on the PR
       id-token: write # Required for OIDC authentication to AWS Secrets Manager
       actions: write # Required for the reusable workflow
+    with:
+      trigger-run-id: ${{ github.event_name == 'workflow_run' && format('{0}', github.event.workflow_run.id) || '' }}

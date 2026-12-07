@@ -1,0 +1,44 @@
+name: PR Review - Trigger
+on:
+  pull_request:
+    types: [ready_for_review, opened, review_requested]
+  pull_request_review_comment:
+    types: [created]
+
+concurrency:
+  group: pr-review-trigger-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.comment.id || github.event.requested_reviewer.login || github.event.action }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  save-context:
+    if: >
+      (github.event_name != 'pull_request' ||
+       github.event.action != 'review_requested' ||
+       github.event.requested_reviewer.login == 'docker-agent') &&
+      github.event.comment.user.login != 'docker-agent' &&
+      github.event.comment.user.login != 'docker-agent[bot]' &&
+      github.event.comment.user.type != 'Bot' &&
+      !contains(github.event.comment.body, '<!-- docker-agent-review -->') &&
+      !contains(github.event.comment.body, '<!-- docker-agent-review-reply -->')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save event context
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          mkdir -p context
+          printf '%s' "$EVENT_NAME" > context/event_name.txt
+          printf '%s' "$PR_NUMBER" > context/pr_number.txt
+          if [ "$EVENT_NAME" = "pull_request_review_comment" ]; then
+            printf '%s' "$COMMENT_ID" > context/comment_id.txt
+          fi
+      - name: Upload context
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-review-context
+          path: context/
+          retention-days: 1
