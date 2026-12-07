@@ -123,6 +123,22 @@ govulncheck:
 gomodguard:
 	@docker buildx build $(DOCKER_BUILD_ARGS) --target=do-gomodguard .
 
+# Commits to lint. Set PR_TITLE in the environment to lint a PR title too.
+COMMITS ?= origin/main..HEAD
+
+.PHONY: commitlint
+commitlint: ## Lint commit messages in COMMITS (default origin/main..HEAD) and PR_TITLE, if set
+	@set -e; \
+	dir=$$(mktemp -d); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	shas=$$(git rev-list --no-merges $(COMMITS)); \
+	for sha in $$shas; do \
+		git show -s --format=%B "$$sha" > "$$dir/$$sha"; \
+	done; \
+	if [ -n "$${PR_TITLE:-}" ]; then printf '%s\n' "$$PR_TITLE" > "$$dir/pr-title"; fi; \
+	if [ -z "$$(ls -A "$$dir")" ]; then echo "commitlint: no commits in $(COMMITS) and PR_TITLE is not set" >&2; exit 1; fi; \
+	docker buildx build $(DOCKER_BUILD_ARGS) --build-context messages="$$dir" --target=do-commitlint .
+
 help: ## Show this help
 	@echo Please specify a build target. The choices are:
 	@grep -E '^[0-9a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(INFO_COLOR)%-30s$(NO_COLOR) %s\n", $$1, $$2}'

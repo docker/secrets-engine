@@ -153,6 +153,33 @@ RUN --mount=type=bind,target=.,ro <<EOT
     done
 EOT
 
+FROM golang AS commitlint
+ARG COMMITLINT_VERSION=v0.13.0
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=tmpfs,target=/go/src/ \
+    go install "github.com/conventionalcommit/commitlint@${COMMITLINT_VERSION}" \
+    && commitlint --version
+
+# Lints each file in the "messages" build context: one commit message per file,
+# named by commit SHA, and the PR title in "pr-title". See `make commitlint`.
+FROM golang AS do-commitlint
+COPY --link --from=commitlint /go/bin/commitlint /go/bin/commitlint
+WORKDIR /src
+RUN --mount=type=bind,source=.commitlint.yaml,target=/src/.commitlint.yaml \
+    --mount=type=bind,from=messages,target=/messages <<EOT
+    set -euo pipefail
+    err=0
+    for f in /messages/*; do
+      [ -e "$f" ] || continue
+      if ! commitlint lint --config .commitlint.yaml --message "$f"; then
+        echo "$(basename "$f") does not follow the commit message convention in CONTRIBUTING.md"
+        err=1
+      fi
+    done
+    exit $err
+EOT
+
 FROM golang AS gofumpt
 ARG GOFUMPT_VERSION=v0.8.0
 RUN --mount=type=cache,target=/root/.cache/go-build \
