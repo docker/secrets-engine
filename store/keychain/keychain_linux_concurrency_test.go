@@ -33,7 +33,6 @@ import (
 	"github.com/docker/secrets-engine/store/mocks"
 )
 
-// hookedFake overrides Unlock and GetSecret of the package fake.
 type hookedFake struct {
 	*fakeService
 	unlock    func(ctx context.Context) error
@@ -72,8 +71,14 @@ func withHookedFake(t *testing.T, fake *hookedFake) {
 
 const hookedItem = dbus.ObjectPath("/org/freedesktop/secrets/collection/login/1")
 
-// A caller whose context is already done must not wait behind another
-// caller's unlock prompt on the same store.
+func dropConn(ks secrets.Store) {
+	h := &ks.(*keychainStore[secrets.Secret]).conn
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.stopIdleLocked()
+	h.closeLocked()
+}
+
 func TestKeychainDoneContextDoesNotWaitBehindPrompt(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -149,13 +154,13 @@ func TestKeychainParallelCallers(t *testing.T) {
 				case 4:
 					_, _ = ks.GetAllMetadata(t.Context())
 				case 5:
-					_ = ks.(interface{ Close() error }).Close()
+					dropConn(ks)
 				}
 			}
 		})
 	}
 	wg.Wait()
-	require.NoError(t, ks.(interface{ Close() error }).Close())
+	dropConn(ks)
 	require.Equal(t, fake.opened.Load()-opened0, fake.closed.Load()-closed0, "every dialled connection must be closed")
 	h := &ks.(*keychainStore[secrets.Secret]).conn
 	h.mu.Lock()

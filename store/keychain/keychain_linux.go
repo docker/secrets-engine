@@ -358,11 +358,9 @@ func withRelockRetry(ctx context.Context, service secretService, collectionPath 
 	return err
 }
 
-// idleTimeout is how long a store keeps its Secret Service connection open
-// after its last operation. A burst of operations shares one connection; an
-// idle or abandoned store releases its socket, bus name and session without
-// anyone calling Close. It is a package var so tests can shorten it.
-var idleTimeout = 30 * time.Second
+// idleTimeout is how long a store keeps its connection after its last
+// operation.
+const idleTimeout = 30 * time.Second
 
 type keychainStore[T secrets.Secret] struct {
 	serviceGroup string
@@ -372,37 +370,25 @@ type keychainStore[T secrets.Secret] struct {
 	conn connHolder
 }
 
-// serviceConn is what a store reuses across operations: the dialled service,
-// the session negotiated on it, and the collection resolved through it. The
-// Secret Service spec binds a session to its connection, and the reference
-// client keeps one of each per process; a new connection per operation makes
-// the backend see a new client every time, which defeats per-client access
-// decisions and costs connection setup on every call.
+// serviceConn is what a store reuses across operations.
 type serviceConn struct {
 	service    secretService
 	session    *kc.Session
 	collection dbus.ObjectPath
 }
 
-// connHolder owns a store's Secret Service connection and the lock that
-// serializes its use. A connection carries one prompt-signal channel, so two
-// operations must not share it at once. Callers reach the connection only
-// through with, so no code outside this type takes the lock. An op passed to
-// with must not call with or close on the same holder. It runs under the lock
-// and may run twice, so it makes Secret Service calls only: caller-supplied
-// code (the factory, Secret methods, a Filter pattern) runs outside it, where
-// it may use the store and its errors cannot be mistaken for a stale connection.
+// connHolder owns a store's connection and the lock that serializes its use.
+// An op passed to with runs under the lock and may run twice, so it makes
+// Secret Service calls only; caller-supplied code runs outside it.
 type connHolder struct {
 	mu   sync.Mutex
 	conn *serviceConn
 	idle *time.Timer
 }
 
-// with runs op on the held connection, dialling it first when there is none.
-// When op fails because the connection went stale, the holder drops it and
-// runs op once more on a fresh one. An op whose reply was lost is not run
-// again: the service may have applied it, and a second run could undo what
-// another client did in between.
+// with runs op on the held connection, dialling one if needed. A stale
+// connection is dropped and op retried once; an op whose reply was lost is
+// not retried, since the service may have applied it.
 func (h *connHolder) with(ctx context.Context, op func(c *serviceConn) error) error {
 	if err := h.lock(ctx); err != nil {
 		return err
@@ -426,9 +412,7 @@ func (h *connHolder) with(ctx context.Context, op func(c *serviceConn) error) er
 	}
 }
 
-// lock takes the holder's lock for an operation. A free lock is taken whatever
-// the state of ctx; a held one is waited for only until ctx is done, so a
-// caller's deadline also bounds its wait behind another caller's prompt.
+// lock waits for the holder's lock until ctx is done.
 func (h *connHolder) lock(ctx context.Context) error {
 	if h.mu.TryLock() {
 		return nil
@@ -452,21 +436,9 @@ func (h *connHolder) lock(ctx context.Context) error {
 	}
 }
 
-// close releases the held connection. A later with dials again.
-func (h *connHolder) close() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.stopIdleLocked()
-	h.closeLocked()
-}
-
-// connLocked returns the held connection, dialling and preparing one if
-// needed. The collection is read before the session is opened so a host with
-// no usable collection fails without negotiating a session.
-//
-// A held connection that fell back to the default alias resolves it again,
-// because the alias can move to another collection while the old one still
-// exists. The login collection is fixed, so it is not read again.
+// connLocked returns the held connection, dialling one if needed. A held
+// connection that fell back to the default alias resolves it again, because
+// the alias can move.
 func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
 	if c := h.conn; c != nil {
 		if c.collection == loginKeychainObjectPath {
@@ -500,8 +472,6 @@ func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
 	return h.conn, nil
 }
 
-// closeLocked releases the held connection: the session first, then the
-// connection and its socket.
 func (h *connHolder) closeLocked() {
 	if h.conn == nil {
 		return
@@ -518,11 +488,8 @@ func (h *connHolder) stopIdleLocked() {
 	}
 }
 
-// scheduleIdleCloseLocked arms the idle close for the held connection. The
-// timer closes the connection only if no operation ran since it was armed;
-// with disarms and rearms it around every operation.
 func (h *connHolder) scheduleIdleCloseLocked() {
-	if h.conn == nil || idleTimeout <= 0 {
+	if h.conn == nil {
 		return
 	}
 	var timer *time.Timer
@@ -538,17 +505,8 @@ func (h *connHolder) scheduleIdleCloseLocked() {
 	h.idle = timer
 }
 
-// Close releases the store's Secret Service connection. Operations after Close
-// dial again, so it is safe at any time; a store that is never closed releases
-// its connection on its own after idleTimeout.
-func (k *keychainStore[T]) Close() error {
-	k.conn.close()
-	return nil
-}
-
-// staleConnection reports whether err means the store's connection is no
-// longer usable: the bus dropped it, or the secret service was restarted and no
-// longer knows the session or objects negotiated on it.
+// staleConnection reports whether err means the connection is no longer
+// usable.
 func staleConnection(err error) bool {
 	if err == nil {
 		return false
@@ -572,8 +530,7 @@ func staleConnection(err error) bool {
 }
 
 // lostReply reports whether err means the connection broke while a call was
-// in flight, so the service may or may not have applied it. dbus.ErrClosed is
-// not such an error: it is returned before anything is sent.
+// in flight. dbus.ErrClosed is not such an error: nothing was sent.
 func lostReply(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) ||
 		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
@@ -642,8 +599,6 @@ func (k *keychainStore[T]) Get(ctx context.Context, id secrets.ID) (secrets.Secr
 	return k.newSecret(ctx, id, attributes, value)
 }
 
-// storedItem is one item read from the collection under the connection lock,
-// for the caller's code to consume after the lock is released.
 type storedItem struct {
 	path       dbus.ObjectPath
 	id         secrets.ID
@@ -787,8 +742,7 @@ func (k *keychainStore[T]) Upsert(ctx context.Context, id secrets.ID, secret sec
 	return k.Save(ctx, id, secret)
 }
 
-// newSecret builds the caller's Secret from an item's raw attributes and
-// value, and zeroes the value.
+// newSecret builds the caller's Secret and zeroes value.
 func (k *keychainStore[T]) newSecret(ctx context.Context, id secrets.ID, attributes map[string]string, value []byte) (secrets.Secret, error) {
 	defer clear(value)
 
@@ -804,10 +758,8 @@ func (k *keychainStore[T]) newSecret(ctx context.Context, id secrets.ID, attribu
 	return secret, nil
 }
 
-// Filter lists the store's items, matches them against pattern, and reads the
-// matches, taking the connection once to list and once to read so pattern runs
-// between the two. Item paths outlive a connection, so the read is valid on a
-// connection redialled since the listing.
+// Filter takes the connection once to list and once to read, so pattern runs
+// between the two, outside the lock.
 func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) (map[secrets.ID]secrets.Secret, error) {
 	var items []storedItem
 	err := k.conn.with(ctx, func(c *serviceConn) error {

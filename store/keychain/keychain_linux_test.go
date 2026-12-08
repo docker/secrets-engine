@@ -78,10 +78,6 @@ type fakeService struct {
 	unlockCalls          int
 	unlockErr            error
 
-	// defaultAlias, when set, is the only collection and the target of the
-	// default alias, so the store falls back from login to it. collectionsErrs
-	// are returned by Collections, one per call. createCollections records the
-	// collection of each CreateItem.
 	defaultAlias      dbus.ObjectPath
 	collectionsErrs   []error
 	createCollections []dbus.ObjectPath
@@ -91,16 +87,10 @@ type fakeService struct {
 
 	lastUnlockPaths []dbus.ObjectPath
 
-	calls []string
-	// searchErrs are returned by SearchCollection, one per call, before it
-	// returns items again; closedSessions counts CloseSession calls.
+	calls          []string
 	searchErrs     []error
 	closedSessions int
 
-	// deleteLostReply, when set, is returned once by DeleteItem after the
-	// delete is applied, as when the connection drops before the reply
-	// arrives. SearchCollection then returns recreated, the item another
-	// client stored in the meantime.
 	deleteLostReply error
 	recreated       []dbus.ObjectPath
 
@@ -296,14 +286,6 @@ func TestKeychainGetAllMetadataEmpty(t *testing.T) {
 	assert.Empty(t, results)
 }
 
-// TestKeychainClosesEveryConnection is a deterministic regression test for the
-// D-Bus connection leak: each keychain operation dials a fresh connection via
-// newService and must Close it. Driving the store through a fake lets us assert
-// the contract directly — every opened connection is closed — instead of
-// counting host file descriptors.
-// probeReset resets the fake's connection counters after New's eager probe,
-// which dials and closes one connection of its own, so a test measures only the
-// connections the store's operations use.
 func probeReset(t *testing.T, fake *fakeService) {
 	t.Helper()
 	require.Equal(t, int64(1), fake.opened.Load(), "the eager probe must dial exactly one connection")
@@ -312,9 +294,6 @@ func probeReset(t *testing.T, fake *fakeService) {
 	fake.closed.Store(0)
 }
 
-// TestKeychainReusesOneConnection asserts a store dials one connection and one
-// session for any number of operations, and that Close releases both and a
-// later operation dials again.
 func TestKeychainReusesOneConnection(t *testing.T) {
 	fake := &fakeService{} // no items -> Get returns ErrNotFound
 	withFakeService(t, fake)
@@ -334,21 +313,8 @@ func TestKeychainReusesOneConnection(t *testing.T) {
 	assert.Equal(t, int64(1), fake.opened.Load(), "every operation must share the first connection")
 	assert.Equal(t, int64(0), fake.closed.Load())
 	assert.Equal(t, []string{"Collections", "OpenSession"}, fake.calls, "one session, opened once")
-
-	closer, ok := ks.(interface{ Close() error })
-	require.True(t, ok, "the Linux store must expose Close")
-	require.NoError(t, closer.Close())
-	assert.Equal(t, int64(1), fake.closed.Load(), "Close must release the connection")
-	assert.Equal(t, 1, fake.closedSessions, "Close must release the session before the connection")
-
-	_, err = ks.Get(t.Context(), missing)
-	require.ErrorIs(t, err, secrets.ErrNotFound)
-	assert.Equal(t, int64(2), fake.opened.Load(), "an operation after Close must dial again")
 }
 
-// TestKeychainRedialsStaleConnection asserts an operation that fails because
-// the secret service no longer knows the connection is retried once on a fresh
-// connection, and that a second stale failure is returned rather than retried.
 func TestKeychainRedialsStaleConnection(t *testing.T) {
 	stale := dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown"}
 	fake := &fakeService{searchErrs: []error{stale}}
@@ -372,9 +338,6 @@ func TestKeychainRedialsStaleConnection(t *testing.T) {
 	assert.Equal(t, int64(3), fake.closed.Load(), "a connection that failed stale must not stay cached")
 }
 
-// TestKeychainDeleteDoesNotReplayLostReply asserts a Delete whose reply was lost
-// returns the transport error instead of running again, where it would delete
-// an item another client stored after the first delete took effect.
 func TestKeychainDeleteDoesNotReplayLostReply(t *testing.T) {
 	fake := &fakeService{
 		items:           []dbus.ObjectPath{"/original"},
@@ -392,8 +355,6 @@ func TestKeychainDeleteDoesNotReplayLostReply(t *testing.T) {
 	require.Equal(t, int64(1), fake.closed.Load(), "the broken connection must still be dropped")
 }
 
-// TestKeychainClosesIdleConnection asserts a store that no one closes releases
-// its connection after idleTimeout, and dials again on the next operation.
 func TestKeychainClosesIdleConnection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := &fakeService{}
@@ -456,10 +417,6 @@ func (s reentrantSecret) Unmarshal(data []byte) error {
 	return s.MockCredential.Unmarshal(data)
 }
 
-// TestKeychainCallbacksMayReenterStore asserts caller-supplied code (the
-// factory, the Secret methods and the Filter pattern) can call back into the
-// store. Each callback probes the store's lock with TryLock before it
-// re-enters, so a regression fails the test instead of deadlocking it.
 func TestKeychainCallbacksMayReenterStore(t *testing.T) {
 	id := secrets.MustParseID("com.test.test/test/bob")
 	ops := map[string]func(ks secrets.Store, reenter func()) error{
@@ -516,9 +473,6 @@ type eofSecret struct{ mocks.MockCredential }
 
 func (*eofSecret) Unmarshal([]byte) error { return io.EOF }
 
-// TestKeychainDecodeErrorIsNotStaleConnection asserts an error from the
-// caller's Unmarshal that looks like a transport error is returned as is: the
-// store keeps its connection and reads the item once.
 func TestKeychainDecodeErrorIsNotStaleConnection(t *testing.T) {
 	id := secrets.MustParseID("com.test.test/test/bob")
 	ops := map[string]func(secrets.Store) error{
@@ -550,9 +504,6 @@ func TestKeychainDecodeErrorIsNotStaleConnection(t *testing.T) {
 	}
 }
 
-// TestKeychainFollowsMovedDefaultAlias asserts a store on a host without the
-// login collection resolves the default alias for every operation, so a save
-// after the alias moved lands in the new collection, on the same connection.
 func TestKeychainFollowsMovedDefaultAlias(t *testing.T) {
 	fake := &fakeService{defaultAlias: "/old"}
 	withFakeService(t, fake)
@@ -571,9 +522,6 @@ func TestKeychainFollowsMovedDefaultAlias(t *testing.T) {
 	require.Zero(t, fake.closedSessions)
 }
 
-// TestKeychainRedialsWhenAliasLookupIsStale asserts a stale connection found
-// while resolving the default alias is replaced instead of failing the
-// operation.
 func TestKeychainRedialsWhenAliasLookupIsStale(t *testing.T) {
 	fake := &fakeService{defaultAlias: "/old"}
 	withFakeService(t, fake)

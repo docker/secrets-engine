@@ -75,17 +75,21 @@ of the client stable, so per-client access decisions (KeePassXC's "remember this
 application", for example) apply to the whole run instead of one call, and
 avoids connection setup, session negotiation and teardown on every call.
 
-The connection closes on its own after 30 seconds without an operation, and the
-next operation dials again, so a store that is never closed holds no connection
-for long. A store also exposes `Close() error` on Linux to release the connection
-at once. An operation that fails because the connection went stale, for example
-after the Secret Service daemon restarted, is retried once on a fresh connection.
+Create one store per process and share it. Each store has its own connection,
+so creating a store per request keeps a connection open for every one of them
+until it has been idle for 30 seconds.
+
+A store releases the connection after 30 seconds without an operation, and the
+next operation dials again. A backend that scopes approvals to the connection,
+such as KeePassXC, asks again after that. An operation that fails because the
+connection went stale, for example after the Secret Service daemon restarted, is retried once on a fresh connection.
 An operation whose connection broke while a call was in flight is not retried,
 because the service may already have applied it; the error is returned and the
 next operation dials again.
 
-A store serializes its operations on the connection. An operation that waits
-behind another one stops waiting when its `ctx` is done. The factory, the methods
+A store serializes its operations on the connection, so an operation can wait
+behind another one that is showing an unlock prompt. It stops waiting when its
+`ctx` is done and returns the context's error. The factory, the methods
 of a `Secret` and a `Filter` pattern run outside that serialization, so they may
 call the same store.
 

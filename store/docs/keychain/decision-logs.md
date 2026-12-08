@@ -186,3 +186,44 @@ Decisions:
   the collection locked.
 
 ---
+
+2026-12-08 One Secret Service connection per store
+
+The Linux store dialled a D-Bus connection and opened a session for every
+operation. Each connection is a new client to the backend, so KeePassXC asked
+for access again on every read, and a process that polls the store made the
+daemon track a stream of short-lived clients (#648).
+
+Decisions:
+
+- A store keeps one connection and one session, dialled on first use. This
+  replaces the fresh-connection-per-operation contract above. The
+  availability probe still uses its own short-lived connection.
+- Operations on a store are serialized. A caller waiting for the lock gives
+  up when its ctx is done and gets the context's error, not
+  `ErrCollectionLocked`.
+- The connection closes after 30 seconds without an operation.
+- The store has no `Close`, and `New` still returns `secrets.Store`. The idle
+  timeout is what releases the connection. A `Close` that leaves the store
+  usable only releases the connection sooner, and reads as an `io.Closer`
+  whose resource cannot be used afterwards. A `Close` that ends the store,
+  so that nothing dials or prompts during an application's teardown, is a
+  breaking API change and is left to a follow-up.
+- Validated on an Ubuntu 24.04 VM with KeePassXC 2.7.6, gnome-keyring 46.1
+  and kwalletd5 5.115. Four reads of one item 5 seconds apart cost one
+  KeePassXC prompt instead of four. Reads 40 seconds apart, or from separate
+  stores in one process, still cost one prompt each. 45 stores created one
+  per second and never closed held 29 connections.
+- A prompt wait that gives up does not call `Prompt.Dismiss`, so the backend
+  keeps the prompt on screen, as it did before. On gnome-keyring 46.1 and
+  50.0, dismissing a visible unlock prompt aborts the daemon (on 46.1 with
+  `gkd-secret-unlock.c:243:perform_next_unlock: assertion failed:
+  (!self->current)`), which locks the keyring for every application.
+  gnome-keyring 51.1 does not abort but leaves the prompt on screen. On
+  KeePassXC 2.7.6 and kwalletd5 5.115, `Dismiss` only emits `Completed` and
+  leaves the dialog open.
+- Follow-up: a configurable or longer idle timeout for long-lived
+  applications, which needs a bound on how long a hung backend can block
+  callers of a shared store.
+
+---
