@@ -6,10 +6,14 @@ on:
       - main
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
     name: Check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       id-token: write
       pull-requests: write
@@ -24,6 +28,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Hub login
         if: env.IS_TRUSTED == 'true'
@@ -38,7 +44,6 @@ jobs:
         with:
           driver: ${{ env.IS_TRUSTED == 'true' && 'cloud' || 'docker-container' }}
           endpoint: ${{ env.IS_TRUSTED == 'true' && 'docker/secrets-engine' || '' }}
-          install: true
 
       - name: Check if protobuf generate is clean
         run: |
