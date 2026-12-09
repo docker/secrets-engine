@@ -203,8 +203,6 @@ Decisions:
   up when its ctx is done and gets the context's error, not
   `ErrCollectionLocked`.
 - The connection closes after 30 seconds without an operation.
-- `New` still returns `secrets.Store`. The idle timeout releases the
-  connection.
 - Validated on an Ubuntu 24.04 VM with KeePassXC 2.7.6, gnome-keyring 46.1
   and kwalletd5 5.115. Four reads of one item 5 seconds apart cost one
   KeePassXC prompt instead of four. Reads 40 seconds apart, or from separate
