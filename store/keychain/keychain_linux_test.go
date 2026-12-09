@@ -969,6 +969,28 @@ func TestKeychainFilterNoMatch(t *testing.T) {
 	assert.Equal(t, 0, fake.getSecretCalls, "non-matching item must not be loaded")
 }
 
+func TestKeychainFilterNoMatchTakesConnectionOnce(t *testing.T) {
+	fake := &fakeService{
+		defaultAlias: "/org/freedesktop/secrets/collection/other",
+		items:        []dbus.ObjectPath{"/org/freedesktop/secrets/collection/other/1"},
+		attributes:   kc.Attributes{"id": "com.test.test/test/bob"},
+	}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	creds, err := ks.Filter(t.Context(), secrets.MustParsePattern("com.test.test/test/alice"))
+	require.NoError(t, err)
+	assert.Empty(t, creds)
+
+	resolved := 0
+	for _, call := range fake.calls {
+		if call == "Collections" {
+			resolved++
+		}
+	}
+	assert.Equal(t, 1, resolved, "nothing to read, so the connection is not taken a second time")
+}
+
 // The real-keychain dedup tests use their own service group/name so their items
 // are namespace-isolated from TestKeychain (which shares com.test.test/test).
 // GetAllMetadata/Filter search by {service:group, service:name}, so a leaked

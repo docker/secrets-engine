@@ -831,6 +831,9 @@ func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) 
 
 	// filter any secrets we couldn't filter through the keychain API
 	items = slices.DeleteFunc(items, func(item storedItem) bool { return !pattern.Match(item.id) })
+	if len(items) == 0 {
+		return map[secrets.ID]secrets.Secret{}, nil
+	}
 
 	defer func() {
 		for _, item := range items {
