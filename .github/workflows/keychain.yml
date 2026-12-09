@@ -32,9 +32,7 @@ jobs:
           # - fedora-43-kdewallet
           # - ubuntu-24-kdewallet
     env:
-      # Docker Hub credentials and the Docker Build Cloud builder are only
-      # available to same-repo events. Fork PRs run without secrets, so they
-      # fall back to a local buildx builder (slower, no shared cache).
+      # Fork PRs fall back to a local buildx builder.
       IS_TRUSTED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - name: Checkout
@@ -44,9 +42,10 @@ jobs:
       - name: Hub login
         if: env.IS_TRUSTED == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
         with:
-          username: dockerpublicbot
-          password: ${{ secrets.DOCKERPUBLICBOT_WRITE_PAT }}
+          username: docker
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
