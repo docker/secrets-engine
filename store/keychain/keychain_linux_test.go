@@ -91,6 +91,8 @@ type fakeService struct {
 	searchErrs     []error
 	closedSessions int
 
+	closeSessionHangs bool
+
 	deleteLostReply error
 	recreated       []dbus.ObjectPath
 
@@ -149,7 +151,14 @@ func (f *fakeService) OpenSession(context.Context, kc.AuthenticationMode) (*kc.S
 	// lets the Save path run end-to-end against the fake.
 	return &kc.Session{Mode: kc.AuthenticationInsecurePlain}, nil
 }
-func (f *fakeService) CloseSession(*kc.Session) { f.closedSessions++ }
+
+func (f *fakeService) CloseSession(ctx context.Context, _ *kc.Session) {
+	f.closedSessions++
+	if f.closeSessionHangs {
+		<-ctx.Done()
+	}
+}
+
 func (f *fakeService) Unlock(_ context.Context, items []dbus.ObjectPath) error {
 	f.unlockCalls++
 	f.lastUnlockPaths = items
@@ -335,6 +344,33 @@ func TestKeychainDialsConnectionUnderOwnContext(t *testing.T) {
 	require.NotNil(t, dialCtx)
 	require.NoError(t, dialCtx.Err(), "the connection must outlive the caller's ctx")
 	assert.Nil(t, dialCtx.Value(callerKey{}), "the connection must not keep the caller's ctx values")
+}
+
+func TestKeychainBoundsSessionCloseOnIdle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := &fakeService{closeSessionHangs: true}
+		withFakeService(t, fake)
+
+		ks := setupKeychain(t, nil)
+		probeReset(t, fake)
+		missing := secrets.MustParseID("com.test.test/test/missing")
+
+		_, err := ks.Get(t.Context(), missing)
+		require.ErrorIs(t, err, secrets.ErrNotFound)
+
+		time.Sleep(idleTimeout + sessionCloseTimeout/2)
+		synctest.Wait()
+		assert.Equal(t, 1, fake.closedSessions, "the idle close must have started")
+		assert.Equal(t, int64(0), fake.closed.Load(), "the session close has not timed out yet")
+
+		time.Sleep(sessionCloseTimeout / 2)
+		synctest.Wait()
+		assert.Equal(t, int64(1), fake.closed.Load(), "a hung session close must not keep the connection open")
+
+		_, err = ks.Get(t.Context(), missing)
+		require.ErrorIs(t, err, secrets.ErrNotFound)
+		assert.Equal(t, int64(2), fake.opened.Load(), "the next operation must dial again")
+	})
 }
 
 func TestKeychainRedialsStaleConnection(t *testing.T) {
@@ -950,7 +986,7 @@ func seedRealDuplicates(t *testing.T, serviceGroup, serviceName string, id secre
 
 	session, err := svc.OpenSession(context.Background(), kc.AuthenticationDHAES)
 	require.NoError(t, err)
-	defer svc.CloseSession(session)
+	defer svc.CloseSession(context.Background(), session)
 
 	collection, err := getDefaultCollection(context.Background(), svc)
 	require.NoError(t, err)

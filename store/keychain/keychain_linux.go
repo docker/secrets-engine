@@ -63,7 +63,7 @@ type secretService interface {
 	ReadAlias(ctx context.Context, alias string) (dbus.ObjectPath, error)
 	IsLocked(ctx context.Context, collection dbus.ObjectPath) (bool, error)
 	OpenSession(ctx context.Context, mode kc.AuthenticationMode) (*kc.Session, error)
-	CloseSession(session *kc.Session)
+	CloseSession(ctx context.Context, session *kc.Session)
 	Unlock(ctx context.Context, items []dbus.ObjectPath) error
 	SearchCollection(ctx context.Context, collection dbus.ObjectPath, attributes kc.Attributes) ([]dbus.ObjectPath, error)
 	CreateItem(ctx context.Context, collection dbus.ObjectPath, properties map[string]dbus.Variant, secret kc.Secret, replaceBehavior kc.ReplaceBehavior) (dbus.ObjectPath, error)
@@ -472,11 +472,18 @@ func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
 	return h.conn, nil
 }
 
+// sessionCloseTimeout bounds the wait for the service to close the session
+// when a store drops its connection. The wait runs under the store's lock, and
+// closing the connection ends the session anyway.
+const sessionCloseTimeout = time.Second
+
 func (h *connHolder) closeLocked() {
 	if h.conn == nil {
 		return
 	}
-	h.conn.service.CloseSession(h.conn.session)
+	ctx, cancel := context.WithTimeout(context.Background(), sessionCloseTimeout)
+	defer cancel()
+	h.conn.service.CloseSession(ctx, h.conn.session)
 	_ = h.conn.service.Close()
 	h.conn = nil
 }

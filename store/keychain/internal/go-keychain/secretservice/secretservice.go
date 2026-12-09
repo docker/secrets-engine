@@ -406,9 +406,10 @@ func (s *SecretService) OpenSession(ctx context.Context, mode AuthenticationMode
 	return session, nil
 }
 
-// CloseSession
-func (s *SecretService) CloseSession(session *Session) {
-	_ = call(context.Background(), s.Obj(session.Path), "failed to close session", "org.freedesktop.Secret.Session.Close", nil)
+// CloseSession closes session on the service. ctx bounds the round-trip (see
+// [callContext]).
+func (s *SecretService) CloseSession(ctx context.Context, session *Session) {
+	_ = call(ctx, s.Obj(session.Path), "failed to close session", "org.freedesktop.Secret.Session.Close", nil)
 }
 
 // SearchCollection
