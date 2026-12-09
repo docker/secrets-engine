@@ -89,18 +89,18 @@ var _ secretService = (*kc.SecretService)(nil)
 var newService = func(ctx context.Context) (secretService, error) { return kc.NewService(ctx) }
 
 // operationService dials the secret service a store keeps for its operations.
-// It detaches the connection from ctx's cancellation with
-// [context.WithoutCancel] (values are preserved), so a caller's already-cancelled
-// or expired context — for example one handed to a best-effort cleanup Delete,
-// or Go's t.Context() during test cleanup — does not tear the connection down
+// The connection belongs to the store and serves every caller, so it is dialled
+// under [context.Background] and no caller's context bounds it or stays
+// referenced by it. A cancelled or expired caller context, for example one
+// handed to a best-effort cleanup Delete, does not tear the connection down
 // mid-operation or for the operations that follow. This matches the
 // macOS/Windows backends, which do not abort an in-flight operation on ctx
-// cancellation, keeping behavior consistent across platforms.
+// cancellation.
 //
 // The eager availability probe deliberately does NOT use this: it passes its ctx
 // straight to newService so construction stays bounded and cancellable.
-func operationService(ctx context.Context) (secretService, error) {
-	return newService(context.WithoutCancel(ctx))
+func operationService() (secretService, error) {
+	return newService(context.Background())
 }
 
 // Causes wrapped under the exported [ErrKeychainUnavailable] sentinel. They are
@@ -454,7 +454,7 @@ func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
 		}
 		h.closeLocked()
 	}
-	service, err := operationService(ctx)
+	service, err := operationService()
 	if err != nil {
 		return nil, err
 	}

@@ -315,6 +315,28 @@ func TestKeychainReusesOneConnection(t *testing.T) {
 	assert.Equal(t, []string{"Collections", "OpenSession"}, fake.calls, "one session, opened once")
 }
 
+func TestKeychainDialsConnectionUnderOwnContext(t *testing.T) {
+	type callerKey struct{}
+	fake := &fakeService{}
+	withFakeService(t, fake)
+	ks := setupKeychain(t, nil)
+
+	var dialCtx context.Context
+	newService = func(ctx context.Context) (secretService, error) {
+		dialCtx = ctx
+		return fake, nil
+	}
+
+	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), callerKey{}, "caller"))
+	cancel()
+	_, err := ks.Get(ctx, secrets.MustParseID("com.test.test/test/missing"))
+	require.ErrorIs(t, err, secrets.ErrNotFound, "a cancelled caller ctx must not stop the dial")
+
+	require.NotNil(t, dialCtx)
+	require.NoError(t, dialCtx.Err(), "the connection must outlive the caller's ctx")
+	assert.Nil(t, dialCtx.Value(callerKey{}), "the connection must not keep the caller's ctx values")
+}
+
 func TestKeychainRedialsStaleConnection(t *testing.T) {
 	stale := dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown"}
 	fake := &fakeService{searchErrs: []error{stale}}
