@@ -89,7 +89,10 @@ var ErrNoSessionBus = errors.New("no D-Bus session bus available")
 //
 // ctx bounds the connection's Auth and Hello handshake and every subsequent
 // D-Bus call issued on it: cancelling ctx tears the connection down (godbus
-// closes it when ctx is done). NewService never autolaunches a session bus — it
+// closes it when ctx is done). When ctx has no deadline, the handshake alone is
+// bounded by [handshakeTimeout], so a bus daemon that accepts the socket and
+// then stops answering cannot block the caller; the established connection
+// stays unbounded. NewService never autolaunches a session bus — it
 // uses [dbus.SessionBusPrivateNoAutoStartup] rather than dbus.ConnectSessionBus,
 // so on a host with no running bus (WSL, headless) it fails fast with
 // [ErrNoSessionBus] instead of spawning dbus-launch. As a further fast path it
@@ -108,12 +111,38 @@ func NewService(ctx context.Context) (*SecretService, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoSessionBus, err)
 	}
-	if err := conn.Auth(nil); err != nil {
+	// The handshake calls take no context. Closing the connection unblocks
+	// them, so that is how an overrunning handshake is stopped.
+	overran := func() bool { return false }
+	if _, ok := ctx.Deadline(); !ok {
+		hctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
+		defer cancel()
+		stop := context.AfterFunc(hctx, func() { _ = conn.Close() })
+		overran = func() bool { return !stop() }
+	}
+	signalCh, err := handshake(conn)
+	if overran() {
 		_ = conn.Close()
+		return nil, fmt.Errorf("dbus handshake timed out after %s: %w", handshakeTimeout, context.DeadlineExceeded)
+	}
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return &SecretService{conn: conn, signalCh: signalCh}, nil
+}
+
+// handshakeTimeout bounds the handshake of a connection dialled under a
+// context without a deadline. It is a var so tests can shorten it.
+var handshakeTimeout = 2 * time.Second
+
+// handshake authenticates conn, says Hello and subscribes to prompt
+// completion signals.
+func handshake(conn *dbus.Conn) (<-chan *dbus.Signal, error) {
+	if err := conn.Auth(nil); err != nil {
 		return nil, fmt.Errorf("failed to authenticate to dbus session bus: %w", err)
 	}
 	if err := conn.Hello(); err != nil {
-		_ = conn.Close()
 		return nil, fmt.Errorf("failed to complete dbus Hello handshake: %w", err)
 	}
 	signalCh := make(chan *dbus.Signal, 16)
@@ -124,10 +153,9 @@ func NewService(ctx context.Context) (*SecretService, error) {
 		dbus.WithMatchInterface("org.freedesktop.Secret.Prompt"),
 		dbus.WithMatchMember("Completed"),
 	); err != nil {
-		_ = conn.Close()
 		return nil, fmt.Errorf("failed to subscribe to prompt completion signals: %w", err)
 	}
-	return &SecretService{conn: conn, signalCh: signalCh}, nil
+	return signalCh, nil
 }
 
 // sessionBusMissingSocket reports whether DBUS_SESSION_BUS_ADDRESS names one or
