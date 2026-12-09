@@ -216,8 +216,23 @@ Decisions:
   gnome-keyring 51.1 does not abort but leaves the prompt on screen. On
   KeePassXC 2.7.6 and kwalletd5 5.115, `Dismiss` only emits `Completed` and
   leaves the dialog open.
+- A kept connection must notice a restarted backend, because the session
+  dies with it. Error names cannot tell that apart from a deleted item:
+
+  | Case | gnome-keyring 46.1 | KeePassXC 2.7.6 | kwalletd5 5.115 |
+  |---|---|---|---|
+  | Read of a deleted item | `DBus.Error.UnknownMethod` | `DBus.Error.UnknownObject` | `DBus.Error.UnknownObject` |
+  | `GetSecret` with a dead session | `Secret.Error.NoSession` | `Secret.Error.NoSession` | `DBus.Error.UnknownObject` |
+  | `CreateItem` with a dead session | `Secret.Error.NoSession` | prompt dismissed | `QtDBus.Error.InvalidObjectPath` |
+
+  The store records the unique bus name that owns `org.freedesktop.secrets`
+  when it dials and compares it before each operation. A different owner
+  means a restart, and the store dials again. Errors for a missing object are
+  returned to the caller and do not drop the connection.
+- Dialling a connection without a deadline bounds the D-Bus handshake to 2
+  seconds, and dropping a connection bounds the session close to 1 second.
+  Both run under the store's lock.
 - Follow-up: a configurable or longer idle timeout for long-lived
-  applications, which needs a bound on how long a hung backend can block
-  callers of a shared store.
+  applications.
 
 ---

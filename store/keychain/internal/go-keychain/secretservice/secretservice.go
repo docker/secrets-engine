@@ -242,6 +242,8 @@ var ErrNoSecretService = errors.New("no org.freedesktop.secrets owner on the ses
 // whether a bus name currently has an owner.
 const nameHasOwnerMethod = "org.freedesktop.DBus.NameHasOwner"
 
+const getNameOwnerMethod = "org.freedesktop.DBus.GetNameOwner"
+
 // Available reports whether the Secret Service backend is reachable, without
 // activating it or producing any user-facing prompt.
 //
@@ -271,6 +273,17 @@ func (s *SecretService) Available(ctx context.Context) error {
 		return ErrNoSecretService
 	}
 	return nil
+}
+
+// Owner returns the unique bus name of the process that owns
+// org.freedesktop.secrets. The bus daemon answers from its own registry, so
+// the call cannot activate the backend or prompt. A backend that restarts
+// gets a new unique name.
+func (s *SecretService) Owner(ctx context.Context) (string, error) {
+	var owner string
+	err := call(ctx, s.conn.BusObject(), "failed to get the secret service owner",
+		getNameOwnerMethod, []any{SecretServiceInterface}, &owner)
+	return owner, err
 }
 
 // ServiceObj

@@ -93,6 +93,9 @@ type fakeService struct {
 
 	closeSessionHangs bool
 
+	owner     string
+	ownerErrs []error
+
 	deleteLostReply error
 	recreated       []dbus.ObjectPath
 
@@ -240,6 +243,15 @@ func (f *fakeService) Available(ctx context.Context) error {
 	return f.availableErr
 }
 
+func (f *fakeService) Owner(context.Context) (string, error) {
+	if len(f.ownerErrs) > 0 {
+		err := f.ownerErrs[0]
+		f.ownerErrs = f.ownerErrs[1:]
+		return "", err
+	}
+	return f.owner, nil
+}
+
 func (f *fakeService) Close() error {
 	f.closed.Add(1)
 	return nil
@@ -322,6 +334,70 @@ func TestKeychainReusesOneConnection(t *testing.T) {
 	assert.Equal(t, int64(1), fake.opened.Load(), "every operation must share the first connection")
 	assert.Equal(t, int64(0), fake.closed.Load())
 	assert.Equal(t, []string{"Collections", "OpenSession"}, fake.calls, "one session, opened once")
+}
+
+func TestKeychainRedialsWhenBackendRestarts(t *testing.T) {
+	fake := &fakeService{owner: ":1.10"}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+	creds := &mocks.MockCredential{Username: "bob", Password: "bob-password"}
+
+	require.NoError(t, ks.Save(t.Context(), secrets.MustParseID("com.test.test/test/bob"), creds))
+	require.NoError(t, ks.Save(t.Context(), secrets.MustParseID("com.test.test/test/alice"), creds))
+	require.Equal(t, int64(1), fake.opened.Load(), "the same backend keeps the connection")
+
+	fake.owner = ":1.11"
+	require.NoError(t, ks.Save(t.Context(), secrets.MustParseID("com.test.test/test/carol"), creds))
+	assert.Equal(t, int64(2), fake.opened.Load(), "a new backend process needs a new session")
+	assert.Equal(t, int64(1), fake.closed.Load(), "the old connection must be closed")
+}
+
+func TestKeychainRedialsWhenBackendIsGone(t *testing.T) {
+	fake := &fakeService{owner: ":1.10"}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+	missing := secrets.MustParseID("com.test.test/test/missing")
+
+	_, err := ks.Get(t.Context(), missing)
+	require.ErrorIs(t, err, secrets.ErrNotFound)
+
+	noOwner := dbus.Error{Name: "org.freedesktop.DBus.Error.NameHasNoOwner"}
+	fake.ownerErrs = []error{noOwner, noOwner}
+	_, err = ks.Get(t.Context(), missing)
+	var dbusErr dbus.Error
+	require.ErrorAs(t, err, &dbusErr)
+	assert.Equal(t, noOwner.Name, dbusErr.Name)
+	assert.Equal(t, fake.opened.Load(), fake.closed.Load(), "no connection is kept without a backend")
+
+	_, err = ks.Get(t.Context(), missing)
+	require.ErrorIs(t, err, secrets.ErrNotFound, "the store recovers once the backend is back")
+}
+
+func TestKeychainKeepsConnectionWhenCallerGaveUp(t *testing.T) {
+	fake := &fakeService{owner: ":1.10"}
+	withFakeService(t, fake)
+
+	ks := setupKeychain(t, nil)
+	probeReset(t, fake)
+	missing := secrets.MustParseID("com.test.test/test/missing")
+
+	_, err := ks.Get(t.Context(), missing)
+	require.ErrorIs(t, err, secrets.ErrNotFound)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	fake.ownerErrs = []error{context.Canceled}
+	_, err = ks.Get(ctx, missing)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, int64(0), fake.closed.Load(), "a cancelled caller must not cost the connection")
+
+	_, err = ks.Get(t.Context(), missing)
+	require.ErrorIs(t, err, secrets.ErrNotFound)
+	assert.Equal(t, int64(1), fake.opened.Load())
 }
 
 func TestKeychainDialsConnectionUnderOwnContext(t *testing.T) {

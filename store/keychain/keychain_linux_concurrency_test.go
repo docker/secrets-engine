@@ -186,6 +186,7 @@ func TestKeychainZeroesSecretBuffers(t *testing.T) {
 		op        func(secrets.Store) error
 		wantErr   bool
 		wantReads int
+		wantDials int64
 	}
 	val := func() []byte { return []byte("bob:bob-password") }
 	filter := func(ks secrets.Store) error {
@@ -205,6 +206,10 @@ func TestKeychainZeroesSecretBuffers(t *testing.T) {
 		"filter ok":                {op: filter, getSecret: staleOn(0, nil), wantReads: 2},
 		"filter stale on 2nd item": {op: filter, getSecret: staleOn(2, dbus.ErrClosed), wantReads: 3},
 		"filter lost reply on 2nd": {op: filter, getSecret: staleOn(2, io.EOF), wantErr: true, wantReads: 1},
+		"filter item deleted on 2nd": {
+			op: filter, wantErr: true, wantReads: 1, wantDials: 1,
+			getSecret: staleOn(2, dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownObject"}),
+		},
 		"filter stale twice": {op: filter, wantErr: true, wantReads: 2, getSecret: func(call int) ([]byte, error) {
 			if call%2 == 0 {
 				return nil, dbus.ErrClosed
@@ -244,6 +249,9 @@ func TestKeychainZeroesSecretBuffers(t *testing.T) {
 				require.NoError(t, err)
 			}
 			require.Len(t, fake.handed, c.wantReads)
+			if c.wantDials > 0 {
+				require.Equal(t, c.wantDials+1, fake.opened.Load(), "the probe's dial plus the store's")
+			}
 			for i, v := range fake.handed {
 				for _, b := range v {
 					require.Zerof(t, b, "secret buffer %d was not zeroed", i)

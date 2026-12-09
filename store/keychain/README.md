@@ -81,8 +81,13 @@ until it has been idle for 30 seconds.
 
 A store releases the connection after 30 seconds without an operation, and the
 next operation dials again. A backend that scopes approvals to the connection,
-such as KeePassXC, asks again after that. An operation that fails because the
-connection went stale, for example after the Secret Service daemon restarted, is retried once on a fresh connection.
+such as KeePassXC, asks again after that.
+
+Before each operation the store asks the bus daemon which process owns
+`org.freedesktop.secrets`. When that process has changed, the backend has
+restarted and the session is gone, so the store dials again. An operation that
+fails because the backend went away while it ran is retried once on a fresh
+connection.
 An operation whose connection broke while a call was in flight is not retried,
 because the service may already have applied it; the error is returned and the
 next operation dials again.

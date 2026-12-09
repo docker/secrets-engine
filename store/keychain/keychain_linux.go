@@ -77,6 +77,8 @@ type secretService interface {
 	// without activating it or prompting the user. It backs the eager
 	// availability check in New (see ensureAvailable).
 	Available(ctx context.Context) error
+	// Owner returns the unique bus name of the backend process.
+	Owner(ctx context.Context) (string, error)
 	Close() error
 }
 
@@ -375,6 +377,9 @@ type serviceConn struct {
 	service    secretService
 	session    *kc.Session
 	collection dbus.ObjectPath
+	// owner is the backend process the session was opened with. A session
+	// does not survive its backend.
+	owner string
 }
 
 // connHolder owns a store's connection and the lock that serializes its use.
@@ -437,25 +442,38 @@ func (h *connHolder) lock(ctx context.Context) error {
 }
 
 // connLocked returns the held connection, dialling one if needed. A held
-// connection that fell back to the default alias resolves it again, because
-// the alias can move.
+// connection is dropped when the backend process behind it has changed, since
+// its session died with that process. A held connection that fell back to the
+// default alias resolves it again, because the alias can move.
 func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
 	if c := h.conn; c != nil {
-		if c.collection == loginKeychainObjectPath {
-			return c, nil
-		}
-		collection, err := getDefaultCollection(ctx, c.service)
-		if err == nil {
-			c.collection = collection
-			return c, nil
-		}
-		if !staleConnection(err) {
+		owner, err := c.service.Owner(ctx)
+		switch {
+		case err != nil && ctx.Err() != nil:
 			return nil, err
+		case err != nil || owner != c.owner:
+			h.closeLocked()
+		case c.collection == loginKeychainObjectPath:
+			return c, nil
+		default:
+			collection, err := getDefaultCollection(ctx, c.service)
+			if err == nil {
+				c.collection = collection
+				return c, nil
+			}
+			if !staleConnection(err) {
+				return nil, err
+			}
+			h.closeLocked()
 		}
-		h.closeLocked()
 	}
 	service, err := operationService()
 	if err != nil {
+		return nil, err
+	}
+	owner, err := service.Owner(ctx)
+	if err != nil {
+		_ = service.Close()
 		return nil, err
 	}
 	collection, err := getDefaultCollection(ctx, service)
@@ -468,7 +486,7 @@ func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
 		_ = service.Close()
 		return nil, err
 	}
-	h.conn = &serviceConn{service: service, session: session, collection: collection}
+	h.conn = &serviceConn{service: service, session: session, collection: collection, owner: owner}
 	return h.conn, nil
 }
 
@@ -513,7 +531,8 @@ func (h *connHolder) scheduleIdleCloseLocked() {
 }
 
 // staleConnection reports whether err means the connection is no longer
-// usable.
+// usable. An error for a missing object is not such an error: backends return
+// it for a deleted item too, and connLocked detects a restarted backend.
 func staleConnection(err error) bool {
 	if err == nil {
 		return false
@@ -527,10 +546,8 @@ func staleConnection(err error) bool {
 	}
 	switch dbusErr.Name {
 	case "org.freedesktop.Secret.Error.NoSession",
-		"org.freedesktop.Secret.Error.NoSuchObject",
 		"org.freedesktop.DBus.Error.ServiceUnknown",
-		"org.freedesktop.DBus.Error.NameHasNoOwner",
-		"org.freedesktop.DBus.Error.UnknownObject":
+		"org.freedesktop.DBus.Error.NameHasNoOwner":
 		return true
 	}
 	return false
