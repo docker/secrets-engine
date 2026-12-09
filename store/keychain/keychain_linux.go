@@ -320,7 +320,7 @@ var sleepFn = time.Sleep
 // it, and some backends relock when a client that unlocked it disconnects. The
 // relock can land after we have observed the collection as unlocked but before
 // the call against the collection runs, so IsLocked cannot guard against it.
-// We react to the authoritative signal — the operation's own locked error — by
+// We react to the authoritative signal, the operation's own locked error, by
 // unlocking again and retrying.
 //
 // itemPaths are unlocked alongside collectionPath. The spec allows an item to
