@@ -1,0 +1,35 @@
+# Checks commit subjects and pull request titles against the convention in
+# CONTRIBUTING.md. Run it with `make commitlint`; CI runs the same target.
+min-version: v0.13.0
+formatter: default
+rules:
+  - header-min-length
+  - header-max-length
+  - header-trim
+  - type-enum
+  - scope-charset
+  - description-empty
+  - description-full-stop
+settings:
+  header-trim: {}
+  description-empty: {}
+  header-min-length:
+    argument: 10
+  header-max-length:
+    argument: 100
+  type-enum:
+    argument:
+      - feat
+      - fix
+      - docs
+      - refactor
+      - perf
+      - test
+      - style
+      - ci
+      - chore
+      - revert
+  scope-charset:
+    argument: abcdefghijklmnopqrstuvwxyz0123456789/-_.
+  description-full-stop:
+    argument: "."

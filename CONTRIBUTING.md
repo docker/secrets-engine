@@ -49,6 +49,15 @@ chore(deps): bump golang.org/x/mod to v0.41.0
 ci: add fuzz workflow
 ```
 
+CI checks every commit in a pull request, and the pull request title, with
+[commitlint](https://github.com/conventionalcommit/commitlint) and the rules
+in [.commitlint.yaml](.commitlint.yaml). To check the commits on your branch
+before you push:
+
+```sh
+make commitlint
+```
+
 ## AI-assisted contributions
 
 AI-assisted issues and pull requests must follow the [AI usage policy](AI_POLICY.md).
