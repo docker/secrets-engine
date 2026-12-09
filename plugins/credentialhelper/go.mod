@@ -19,7 +19,7 @@ require (
 )
 
 require (
-	github.com/docker/secrets-engine/client v1.1.0 // indirect
+	github.com/docker/secrets-engine/client v1.1.1 // indirect
 	github.com/hashicorp/yamux v0.1.2 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/sys v0.46.0 // indirect
