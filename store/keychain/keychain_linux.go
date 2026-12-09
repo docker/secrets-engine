@@ -645,9 +645,6 @@ func (k *keychainStore[T]) GetAllMetadata(ctx context.Context) (map[secrets.ID]s
 		return nil, err
 	}
 
-	// An empty collection is a valid empty result for "list all", not a miss:
-	// return an empty (non-nil) map with a nil error. This matches the macOS and Windows backends, which
-	// have no empty-as-error guard.
 	credentials := make(map[secrets.ID]secrets.Secret, len(items))
 	for _, item := range items {
 		safelyCleanMetadata(item.attributes)
