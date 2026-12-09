@@ -203,12 +203,8 @@ Decisions:
   up when its ctx is done and gets the context's error, not
   `ErrCollectionLocked`.
 - The connection closes after 30 seconds without an operation.
-- The store has no `Close`, and `New` still returns `secrets.Store`. The idle
-  timeout is what releases the connection. A `Close` that leaves the store
-  usable only releases the connection sooner, and reads as an `io.Closer`
-  whose resource cannot be used afterwards. A `Close` that ends the store,
-  so that nothing dials or prompts during an application's teardown, is a
-  breaking API change and is left to a follow-up.
+- `New` still returns `secrets.Store`. The idle timeout releases the
+  connection.
 - Validated on an Ubuntu 24.04 VM with KeePassXC 2.7.6, gnome-keyring 46.1
   and kwalletd5 5.115. Four reads of one item 5 seconds apart cost one
   KeePassXC prompt instead of four. Reads 40 seconds apart, or from separate
