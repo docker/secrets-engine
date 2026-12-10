@@ -43,6 +43,19 @@ func (k *keychainStore[T]) setUseDataProtectionKeychain(v bool) {
 	k.useDataProtectionKeychain = v
 }
 
+// scope restricts item to the store's service.
+//
+// It names the access group only for the data protection keychain. The login
+// keychain ignores access groups, and naming one without a matching
+// keychain-access-groups entitlement makes secd log errSecMissingEntitlement.
+func (k *keychainStore[T]) scope(item *kc.Item) {
+	item.SetService(k.serviceName)
+	if k.useDataProtectionKeychain {
+		item.SetAccessGroup(k.serviceGroup)
+		item.SetUseDataProtectionKeychain(kc.UseDataProtectionKeychainYes)
+	}
+}
+
 // ensureAvailable is the macOS no-op of the per-platform availability hook New
 // calls. The macOS Keychain is always available to a logged-in user, so New
 // never returns ErrKeychainUnavailable here. ctx is unused on macOS.
@@ -55,7 +68,7 @@ func ensureAvailable(_ context.Context) error { return nil }
 // By default, the item will only return one secret when queried.
 //
 // The id parameter can be empty, in which case the item will search based on
-// the service name and group, but not the item label or account.
+// the store's scope, but not the item label or account.
 func newKeychainItem[T secrets.Secret](id string, k *keychainStore[T]) kc.Item {
 	item := kc.NewItem()
 	// generic password is used here as we don't know what we are storing
@@ -68,11 +81,7 @@ func newKeychainItem[T secrets.Secret](id string, k *keychainStore[T]) kc.Item {
 	item.SetAccessible(kc.AccessibleAfterFirstUnlock)
 	item.SetReturnAttributes(true)
 
-	item.SetService(k.serviceName)
-	item.SetAccessGroup(k.serviceGroup)
-	if k.useDataProtectionKeychain {
-		item.SetUseDataProtectionKeychain(kc.UseDataProtectionKeychainYes)
-	}
+	k.scope(&item)
 
 	if id != "" {
 		item.SetAccount(id)
@@ -251,12 +260,8 @@ func (k *keychainStore[T]) update(id secrets.ID, secret secrets.Secret, data []b
 	// We aren't using newKeychainItem here because we only want to identify the item, not read it.
 	query := kc.NewItem()
 	query.SetSecClass(kc.SecClassGenericPassword)
-	query.SetService(k.serviceName)
-	query.SetAccessGroup(k.serviceGroup)
+	k.scope(&query)
 	query.SetAccount(id.String())
-	if k.useDataProtectionKeychain {
-		query.SetUseDataProtectionKeychain(kc.UseDataProtectionKeychainYes)
-	}
 
 	changes := kc.NewItem()
 	changes.SetData(data)
@@ -272,7 +277,8 @@ func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) 
 	// We only have access to:
 	// - "Account" (secrets.ID)
 	// - "ServiceName" this keychain instances' serviceName
-	// - "ServiceGroup" this keychain instances' serviceGroup
+	// - "ServiceGroup" this keychain instances' serviceGroup, on the data
+	//   protection keychain only
 	//
 	// Filtering happens after we have retrieved the secrets from the store
 	// based on the above attributes.
