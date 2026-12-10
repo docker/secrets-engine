@@ -232,6 +232,10 @@ Decisions:
 - Dialling a connection without a deadline bounds the D-Bus handshake to 2
   seconds, and dropping a connection bounds the session close to 1 second.
   Both run under the store's lock.
+- The store's lock is a channel that holds one token. A caller whose ctx ends
+  while it waits leaves nothing behind. The earlier mutex needed a helper
+  goroutine for each waiting caller, and that goroutine stayed until the lock
+  was free.
 - Follow-up: a configurable or longer idle timeout for long-lived
   applications.
 

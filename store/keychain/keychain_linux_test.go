@@ -582,12 +582,12 @@ func TestKeychainCallbacksMayReenterStore(t *testing.T) {
 			var callbacks, lockHeld int
 			reenter := func() {
 				callbacks++
-				mu := &ks.(*keychainStore[secrets.Secret]).conn.mu
-				if !mu.TryLock() {
+				h := &ks.(*keychainStore[secrets.Secret]).conn
+				if !h.tryLock() {
 					lockHeld++
 					return
 				}
-				mu.Unlock()
+				h.unlock()
 				require.NoError(t, ks.Delete(t.Context(), id))
 			}
 			ks = setupKeychain(t, func(context.Context, secrets.ID) secrets.Secret {

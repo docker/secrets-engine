@@ -386,7 +386,9 @@ type serviceConn struct {
 // An op passed to with runs under the lock and may run twice, so it makes
 // Secret Service calls only; caller-supplied code runs outside it.
 type connHolder struct {
-	mu   sync.Mutex
+	once sync.Once
+	// busy holds one token while the connection is in use.
+	busy chan struct{}
 	conn *serviceConn
 	idle *time.Timer
 }
@@ -398,7 +400,7 @@ func (h *connHolder) with(ctx context.Context, op func(c *serviceConn) error) er
 	if err := h.lock(ctx); err != nil {
 		return err
 	}
-	defer h.mu.Unlock()
+	defer h.unlock()
 	h.stopIdleLocked()
 	defer h.scheduleIdleCloseLocked()
 	for redialed := false; ; redialed = true {
@@ -417,29 +419,31 @@ func (h *connHolder) with(ctx context.Context, op func(c *serviceConn) error) er
 	}
 }
 
-// lock waits for the holder's lock until ctx is done.
+// lock waits for the holder's lock until ctx is done. A free lock is taken
+// even when ctx is already done.
 func (h *connHolder) lock(ctx context.Context) error {
-	if h.mu.TryLock() {
+	if h.tryLock() {
 		return nil
 	}
-	locked := make(chan struct{})
-	abandon := make(chan struct{})
-	go func() {
-		h.mu.Lock()
-		select {
-		case locked <- struct{}{}:
-		case <-abandon:
-			h.mu.Unlock()
-		}
-	}()
 	select {
-	case <-locked:
+	case h.busy <- struct{}{}:
 		return nil
 	case <-ctx.Done():
-		close(abandon)
 		return ctx.Err()
 	}
 }
+
+func (h *connHolder) tryLock() bool {
+	h.once.Do(func() { h.busy = make(chan struct{}, 1) })
+	select {
+	case h.busy <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *connHolder) unlock() { <-h.busy }
 
 // connLocked returns the held connection, dialling one if needed. A held
 // connection is dropped when the backend process behind it has changed, since
@@ -519,8 +523,8 @@ func (h *connHolder) scheduleIdleCloseLocked() {
 	}
 	var timer *time.Timer
 	timer = time.AfterFunc(idleTimeout, func() {
-		h.mu.Lock()
-		defer h.mu.Unlock()
+		_ = h.lock(context.Background())
+		defer h.unlock()
 		if h.idle != timer {
 			return
 		}

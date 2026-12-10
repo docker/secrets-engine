@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -73,8 +74,8 @@ const hookedItem = dbus.ObjectPath("/org/freedesktop/secrets/collection/login/1"
 
 func dropConn(ks secrets.Store) {
 	h := &ks.(*keychainStore[secrets.Secret]).conn
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	_ = h.lock(context.Background())
+	defer h.unlock()
 	h.stopIdleLocked()
 	h.closeLocked()
 }
@@ -117,6 +118,38 @@ func TestKeychainDoneContextDoesNotWaitBehindPrompt(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Get with a cancelled context is still blocked behind another caller's unlock prompt")
 	}
+}
+
+func TestKeychainAbandonedLockWaitLeavesNoGoroutine(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	fake := &hookedFake{fakeService: &fakeService{locked: true}}
+	fake.unlock = func(context.Context) error {
+		once.Do(func() { close(entered) })
+		<-release
+		return nil
+	}
+	withHookedFake(t, fake)
+	ks := setupKeychain(t, nil)
+	id := secrets.MustParseID("com.test.test/test/missing")
+
+	aDone := make(chan struct{})
+	go func() {
+		defer close(aDone)
+		_, _ = ks.Get(context.Background(), id)
+	}()
+	t.Cleanup(func() { close(release); <-aDone })
+	<-entered
+
+	before := runtime.NumGoroutine()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 8 {
+		_, err := ks.Get(ctx, id)
+		require.ErrorIs(t, err, context.Canceled)
+	}
+	require.LessOrEqual(t, runtime.NumGoroutine(), before, "a caller that gave up left a goroutine waiting for the lock")
 }
 
 func TestKeychainParallelCallers(t *testing.T) {
@@ -163,8 +196,8 @@ func TestKeychainParallelCallers(t *testing.T) {
 	dropConn(ks)
 	require.Equal(t, fake.opened.Load()-opened0, fake.closed.Load()-closed0, "every dialled connection must be closed")
 	h := &ks.(*keychainStore[secrets.Secret]).conn
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	_ = h.lock(context.Background())
+	defer h.unlock()
 	require.Nil(t, h.conn)
 	require.Nil(t, h.idle)
 	for i, v := range fake.handed {
