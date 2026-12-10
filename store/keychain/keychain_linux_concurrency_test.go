@@ -21,7 +21,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -150,6 +152,90 @@ func TestKeychainAbandonedLockWaitLeavesNoGoroutine(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	}
 	require.LessOrEqual(t, runtime.NumGoroutine(), before, "a caller that gave up left a goroutine waiting for the lock")
+}
+
+type restartingFake struct {
+	*fakeService
+	usersByOwner map[string]map[dbus.ObjectPath]string
+}
+
+func (f *restartingFake) SearchCollection(context.Context, dbus.ObjectPath, kc.Attributes) ([]dbus.ObjectPath, error) {
+	return slices.Sorted(maps.Keys(f.usersByOwner[f.owner])), nil
+}
+
+func (f *restartingFake) GetAttributes(_ context.Context, item dbus.ObjectPath) (kc.Attributes, error) {
+	user, ok := f.usersByOwner[f.owner][item]
+	if !ok {
+		return nil, dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownObject"}
+	}
+	return kc.Attributes{"id": "com.test.test/test/" + user}, nil
+}
+
+func (f *restartingFake) GetSecret(_ context.Context, item dbus.ObjectPath, _ kc.Session) ([]byte, error) {
+	user, ok := f.usersByOwner[f.owner][item]
+	if !ok {
+		return nil, dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownObject"}
+	}
+	return []byte(user + ":" + user + "-password"), nil
+}
+
+func TestKeychainFilterResolvesItemsAgainAfterBackendRestart(t *testing.T) {
+	const (
+		item7 = dbus.ObjectPath("/org/freedesktop/secrets/collection/login/7")
+		item8 = dbus.ObjectPath("/org/freedesktop/secrets/collection/login/8")
+	)
+	tests := map[string]struct {
+		afterRestart map[dbus.ObjectPath]string
+		want         map[string]string
+	}{
+		"item moved to another path": {
+			afterRestart: map[dbus.ObjectPath]string{item7: "bob", item8: "alice"},
+			want:         map[string]string{"com.test.test/test/alice": "alice-password"},
+		},
+		"item gone": {
+			afterRestart: map[dbus.ObjectPath]string{item7: "bob"},
+			want:         map[string]string{},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			fake := &restartingFake{
+				fakeService: &fakeService{owner: ":1.1"},
+				usersByOwner: map[string]map[dbus.ObjectPath]string{
+					":1.1": {item7: "alice"},
+					":1.2": tc.afterRestart,
+				},
+			}
+			orig := newService
+			t.Cleanup(func() { newService = orig })
+			newService = func(context.Context) (secretService, error) { return fake, nil }
+			ks := setupKeychain(t, nil)
+
+			restart := func() { fake.owner = ":1.2" }
+			creds, err := ks.Filter(t.Context(), reentrantPattern{secrets.MustParsePattern("com.test.test/test/alice"), restart})
+			require.NoError(t, err)
+			got := map[string]string{}
+			for id, cred := range creds {
+				got[id.String()] = cred.(*mocks.MockCredential).Password
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestKeychainFilterUnlocksCollectionLockedBeforeRead(t *testing.T) {
+	fake := &fakeService{
+		items:      []dbus.ObjectPath{hookedItem},
+		attributes: kc.Attributes{"id": "com.test.test/test/bob"},
+	}
+	withFakeService(t, fake)
+	ks := setupKeychain(t, nil)
+
+	lock := func() { fake.locked = true }
+	creds, err := ks.Filter(t.Context(), reentrantPattern{secrets.MustParsePattern("**"), lock})
+	require.NoError(t, err)
+	require.Len(t, creds, 1)
+	require.Equal(t, 1, fake.unlockCalls)
 }
 
 func TestKeychainParallelCallers(t *testing.T) {

@@ -785,49 +785,22 @@ func (k *keychainStore[T]) newSecret(ctx context.Context, id secrets.ID, attribu
 
 // Filter takes the connection once to list and once to read, so pattern runs
 // between the two, outside the lock.
+//
+// An item path is only good for the backend process and collection it was
+// listed on: kwalletd5 numbers its items again when it starts. If either
+// changed before the read, Filter looks the matched IDs up again, so a value
+// is never returned under another item's ID.
 func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) (map[secrets.ID]secrets.Secret, error) {
-	var items []storedItem
+	var (
+		items      []storedItem
+		owner      string
+		collection dbus.ObjectPath
+	)
 	err := k.conn.with(ctx, func(c *serviceConn) error {
-		if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
-			return err
-		}
-
-		attributes := make(map[string]string)
-		// add our pattern to the attributes so we can match against items that
-		// also contain these items
-		// only concrete types are used
-		safelySetMetadata(k.serviceGroup, k.serviceName, attributes)
-
-		itemPaths, err := c.service.SearchCollection(ctx, c.collection, attributes)
-		if err != nil {
-			return fmt.Errorf("failed to search collection: %w", err)
-		}
-
-		items = items[:0]
-		for _, itemPath := range itemPaths {
-			attributes, err := c.service.GetAttributes(ctx, itemPath)
-			if err != nil {
-				return err
-			}
-
-			// it is possible that someone else has stored secrets in the keychain
-			// directly without conforming to the secrets.ID format.
-			// We shouldn't error here when these values cannot be retrieved or
-			// parsed. Instead we just ignore them and proceed.
-			// I guess in future we could at least log them somewhere?
-			// but for now, let's just continue with the other items in the store.
-			attrID, ok := attributes["id"]
-			if !ok {
-				continue
-			}
-
-			secretID, err := secrets.ParseID(attrID)
-			if err != nil {
-				continue
-			}
-			items = append(items, storedItem{path: itemPath, id: secretID, attributes: attributes})
-		}
-		return nil
+		var err error
+		items, err = k.filterCandidates(ctx, c)
+		owner, collection = c.owner, c.collection
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -845,6 +818,26 @@ func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) 
 		}
 	}()
 	err = k.conn.with(ctx, func(c *serviceConn) error {
+		if c.owner != owner || c.collection != collection {
+			candidates, err := k.filterCandidates(ctx, c)
+			if err != nil {
+				return err
+			}
+			matched := make(map[secrets.ID]struct{}, len(items))
+			for _, item := range items {
+				clear(item.value)
+				matched[item.id] = struct{}{}
+			}
+			items = slices.DeleteFunc(candidates, func(item storedItem) bool {
+				_, ok := matched[item.id]
+				return !ok
+			})
+			owner, collection = c.owner, c.collection
+		} else if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
+			// kwalletd5 answers GetSecret on a locked wallet with an empty
+			// value, not an error.
+			return err
+		}
 		for i := range items {
 			item := &items[i]
 			clear(item.value)
@@ -871,4 +864,48 @@ func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) 
 		credentials[item.id] = secret
 	}
 	return credentials, nil
+}
+
+// filterCandidates lists the store's items on c that carry a valid secret ID.
+func (k *keychainStore[T]) filterCandidates(ctx context.Context, c *serviceConn) ([]storedItem, error) {
+	if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
+		return nil, err
+	}
+
+	attributes := make(map[string]string)
+	// add our pattern to the attributes so we can match against items that
+	// also contain these items
+	// only concrete types are used
+	safelySetMetadata(k.serviceGroup, k.serviceName, attributes)
+
+	itemPaths, err := c.service.SearchCollection(ctx, c.collection, attributes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to search collection: %w", err)
+	}
+
+	items := make([]storedItem, 0, len(itemPaths))
+	for _, itemPath := range itemPaths {
+		attributes, err := c.service.GetAttributes(ctx, itemPath)
+		if err != nil {
+			return nil, err
+		}
+
+		// it is possible that someone else has stored secrets in the keychain
+		// directly without conforming to the secrets.ID format.
+		// We shouldn't error here when these values cannot be retrieved or
+		// parsed. Instead we just ignore them and proceed.
+		// I guess in future we could at least log them somewhere?
+		// but for now, let's just continue with the other items in the store.
+		attrID, ok := attributes["id"]
+		if !ok {
+			continue
+		}
+
+		secretID, err := secrets.ParseID(attrID)
+		if err != nil {
+			continue
+		}
+		items = append(items, storedItem{path: itemPath, id: secretID, attributes: attributes})
+	}
+	return items, nil
 }

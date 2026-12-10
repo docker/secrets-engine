@@ -232,6 +232,15 @@ Decisions:
 - Dialling a connection without a deadline bounds the D-Bus handshake to 2
   seconds, and dropping a connection bounds the session close to 1 second.
   Both run under the store's lock.
+- `Filter` lists items, releases the lock to run the caller's pattern, then
+  takes the lock again to read. An item path is only good for the backend
+  process and collection it was listed on. kwalletd5 5.115 numbers its items
+  again when it starts, so after a restart between the two steps the listed
+  path of one item named another, and `Filter` returned that item's value
+  under the wrong ID. If the owner or the collection changed, `Filter` now
+  looks the matched IDs up again before it reads. It also checks that the
+  collection is unlocked before it reads, because kwalletd5 answers
+  `GetSecret` on a locked wallet with an empty value and no error.
 - The store's lock is a channel that holds one token. A caller whose ctx ends
   while it waits leaves nothing behind. The earlier mutex needed a helper
   goroutine for each waiting caller, and that goroutine stayed until the lock
