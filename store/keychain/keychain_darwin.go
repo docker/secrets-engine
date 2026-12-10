@@ -48,12 +48,18 @@ func (k *keychainStore[T]) setUseDataProtectionKeychain(v bool) {
 // It names the access group only for the data protection keychain. The login
 // keychain ignores access groups, and naming one without a matching
 // keychain-access-groups entitlement makes secd log errSecMissingEntitlement.
+//
+// It always states which keychain to use. Left unset, the system also asks
+// the data protection keychain, where secd logs the same error for a binary
+// without an application identifier.
 func (k *keychainStore[T]) scope(item *kc.Item) {
 	item.SetService(k.serviceName)
-	if k.useDataProtectionKeychain {
-		item.SetAccessGroup(k.serviceGroup)
-		item.SetUseDataProtectionKeychain(kc.UseDataProtectionKeychainYes)
+	if !k.useDataProtectionKeychain {
+		item.SetUseDataProtectionKeychain(kc.UseDataProtectionKeychainNo)
+		return
 	}
+	item.SetAccessGroup(k.serviceGroup)
+	item.SetUseDataProtectionKeychain(kc.UseDataProtectionKeychainYes)
 }
 
 // ensureAvailable is the macOS no-op of the per-platform availability hook New

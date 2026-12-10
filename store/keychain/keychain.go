@@ -97,9 +97,9 @@ func WithUseDataProtectionKeychain() DarwinOptions {
 // Keychain Access Groups, which prevents access from applications outside the
 // group.
 // https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps#Set-your-apps-access-groups
-// Without that option items live in the login keychain, which has no access
-// groups: the service group only tags the item, and the service name alone
-// scopes it.
+// Without that option the store uses only the login keychain, which has no
+// access groups: the service group only tags the item, and the service name
+// alone scopes it.
 //
 // On Linux the service group is added to the attributes of a secret to tag
 // the item. The secrets service API does not have the concept of a scoped item
