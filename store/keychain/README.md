@@ -64,6 +64,40 @@ daemon whether the Secret Service is registered and never touches your stored
 secrets. On macOS and Windows the check is a no-op (and `ctx` is unused). See
 [../docs/keychain/design.md](../docs/keychain/design.md) for details.
 
+### Connections (Linux)
+
+A store dials one D-Bus connection to the Secret Service on its first operation,
+negotiates one session on it, and reuses both for every later operation. The
+Secret Service specification binds a session to its connection and treats more
+than one session per client as unnecessary; libsecret, the reference client,
+keeps one of each per process. Reusing the connection keeps the backend's view
+of the client stable, so per-client access decisions (KeePassXC's "remember this
+application", for example) apply to the whole run instead of one call, and
+avoids connection setup, session negotiation and teardown on every call.
+
+Create one store per process and share it. Each store has its own connection,
+so creating a store per request keeps a connection open for every one of them
+until it has been idle for 30 seconds.
+
+A store releases the connection after 30 seconds without an operation, and the
+next operation dials again. A backend that scopes approvals to the connection,
+such as KeePassXC, asks again after that.
+
+Before each operation the store asks the bus daemon which process owns
+`org.freedesktop.secrets`. When that process has changed, the backend has
+restarted and the session is gone, so the store dials again. An operation that
+fails because the backend went away while it ran is retried once on a fresh
+connection.
+An operation whose connection broke while a call was in flight is not retried,
+because the service may already have applied it; the error is returned and the
+next operation dials again.
+
+A store serializes its operations on the connection, so an operation can wait
+behind another one that is showing an unlock prompt. It stops waiting when its
+`ctx` is done and returns the context's error. The factory, the methods
+of a `Secret` and a `Filter` pattern run outside that serialization, so they may
+call the same store.
+
 ### Locked collections (Linux)
 
 A reachable keychain can still hold a locked collection. This is the default

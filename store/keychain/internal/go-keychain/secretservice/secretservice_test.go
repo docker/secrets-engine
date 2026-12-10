@@ -8,6 +8,7 @@
 package secretservice
 
 import (
+	"context"
 	"testing"
 
 	dbus "github.com/godbus/dbus/v5"
@@ -27,7 +28,7 @@ func testKeyring(t *testing.T, mode AuthenticationMode) {
 	require.NoError(t, err)
 	session, err := srv.OpenSession(t.Context(), mode)
 	require.NoError(t, err)
-	defer srv.CloseSession(session)
+	defer srv.CloseSession(context.Background(), session)
 
 	collection := DefaultCollection
 
@@ -64,7 +65,7 @@ func TestGetAll(t *testing.T) {
 	require.NoError(t, err)
 	session, err := srv.OpenSession(t.Context(), AuthenticationDHAES)
 	require.NoError(t, err)
-	defer srv.CloseSession(session)
+	defer srv.CloseSession(context.Background(), session)
 
 	collection := DefaultCollection
 

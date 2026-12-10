@@ -186,3 +186,90 @@ Decisions:
   the collection locked.
 
 ---
+
+2026-12-08 One Secret Service connection per store
+
+### Problem
+
+The Linux store opened a new D-Bus connection and a new session for every operation. The backend sees each connection as a new client (#648). This caused two problems:
+
+- KeePassXC asked for access again on every read.
+- A process that polls the store made the daemon track a stream of short-lived clients.
+
+### Decisions
+
+Connection and session:
+
+- A store keeps one connection and one session. It opens (dials) them on first use. This replaces the earlier contract of a fresh connection for each operation.
+- The availability probe still uses its own short-lived connection.
+- The connection closes after 30 seconds without an operation.
+
+Concurrency:
+
+- Operations on a store run one at a time.
+- A caller that waits for the lock stops when its ctx is done. The caller gets the error of the context, not `ErrCollectionLocked`.
+- The lock is a channel that holds one token. A caller that stops waiting leaves nothing behind. A mutex needed a helper goroutine for each waiting caller, and that goroutine stayed until the lock was free.
+
+Timeouts:
+
+- Dialling a connection without a deadline limits the D-Bus handshake to 2 seconds.
+- Dropping a connection limits the session close to 1 second.
+- Both run while the store holds its lock.
+
+`Filter`:
+
+- `Filter` lists items, releases the lock to run the pattern of the caller, then takes the lock again to read.
+- An item path is only valid for the backend process and the collection that listed it. If the owner or the collection changed before the read, `Filter` lists again and keeps the IDs that the pattern already matched.
+- `Filter` checks that the collection is unlocked before it reads.
+
+Prompts:
+
+- If a wait for a prompt gives up, the store does not call `Prompt.Dismiss`. The backend keeps the prompt on screen, as it did before.
+
+### Why the store does not dismiss a prompt
+
+Each backend reacts differently to `Prompt.Dismiss`:
+
+- gnome-keyring 46.1 and 50.0: Dismissing a visible unlock prompt aborts the daemon. This locks the keyring for every application. On 46.1 the abort message is `gkd-secret-unlock.c:243:perform_next_unlock: assertion failed: (!self->current)`.
+- gnome-keyring 51.1: The daemon does not abort, but the prompt stays on screen.
+- KeePassXC 2.7.6 and kwalletd5 5.115: `Dismiss` only emits `Completed`. The dialog stays open.
+
+### How the store detects a restarted backend
+
+The session dies when the backend restarts, so a kept connection must notice a restart. Error names cannot tell a restart apart from a deleted item. These are the errors that each backend returns:
+
+| Case | gnome-keyring 46.1 | KeePassXC 2.7.6 | kwalletd5 5.115 |
+|---|---|---|---|
+| Read of a deleted item | `DBus.Error.UnknownMethod` | `DBus.Error.UnknownObject` | `DBus.Error.UnknownObject` |
+| `GetSecret` with a dead session | `Secret.Error.NoSession` | `Secret.Error.NoSession` | `DBus.Error.UnknownObject` |
+| `CreateItem` with a dead session | `Secret.Error.NoSession` | prompt dismissed | `QtDBus.Error.InvalidObjectPath` |
+
+The store uses the owner of the bus name instead:
+
+1. When the store dials, it records the unique bus name that owns `org.freedesktop.secrets`.
+2. Before each operation, the store compares the recorded name with the current owner.
+3. If the owner is different, the backend restarted. The store dials again.
+
+Errors for a missing object go to the caller. They do not drop the connection.
+
+### Why `Filter` resolves items again
+
+Measured on kwalletd5 5.115 with three items:
+
+- kwalletd5 numbers its items again when it starts. After a restart between the list and the read, the path listed for one item named another item. `Filter` returned that value under the wrong ID.
+- kwalletd5 answers `GetSecret` on a locked wallet with an empty value and no error. When the wallet locked between the list and the read, `Filter` returned an empty value for every item.
+
+### Validation
+
+Environment: Ubuntu 24.04 VM with KeePassXC 2.7.6, gnome-keyring 46.1 and kwalletd5 5.115.
+
+- Four reads of one item, 5 seconds apart, cost one KeePassXC prompt instead of four.
+- Reads 40 seconds apart cost one prompt each.
+- Reads from separate stores in one process cost one prompt each.
+- 45 stores, created one per second and never closed, held 29 connections.
+
+### Follow-up
+
+Add a configurable or longer idle timeout for long-lived applications.
+
+---

@@ -21,8 +21,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
+	"net"
 	"slices"
+	"sync"
+	"syscall"
 	"time"
 
 	dbus "github.com/godbus/dbus/v5"
@@ -59,7 +63,7 @@ type secretService interface {
 	ReadAlias(ctx context.Context, alias string) (dbus.ObjectPath, error)
 	IsLocked(ctx context.Context, collection dbus.ObjectPath) (bool, error)
 	OpenSession(ctx context.Context, mode kc.AuthenticationMode) (*kc.Session, error)
-	CloseSession(session *kc.Session)
+	CloseSession(ctx context.Context, session *kc.Session)
 	Unlock(ctx context.Context, items []dbus.ObjectPath) error
 	SearchCollection(ctx context.Context, collection dbus.ObjectPath, attributes kc.Attributes) ([]dbus.ObjectPath, error)
 	CreateItem(ctx context.Context, collection dbus.ObjectPath, properties map[string]dbus.Variant, secret kc.Secret, replaceBehavior kc.ReplaceBehavior) (dbus.ObjectPath, error)
@@ -73,6 +77,8 @@ type secretService interface {
 	// without activating it or prompting the user. It backs the eager
 	// availability check in New (see ensureAvailable).
 	Available(ctx context.Context) error
+	// Owner returns the unique bus name of the backend process.
+	Owner(ctx context.Context) (string, error)
 	Close() error
 }
 
@@ -84,18 +90,19 @@ var _ secretService = (*kc.SecretService)(nil)
 // production always returns a real [kc.SecretService].
 var newService = func(ctx context.Context) (secretService, error) { return kc.NewService(ctx) }
 
-// operationService dials a fresh secret service for a store operation. It
-// detaches the connection from ctx's cancellation with [context.WithoutCancel]
-// (values are preserved), so a caller's already-cancelled or expired context —
-// for example one handed to a best-effort cleanup Delete, or Go's t.Context()
-// during test cleanup — does not tear the fresh connection down mid-operation.
-// This matches the macOS/Windows backends, which do not abort an in-flight
-// operation on ctx cancellation, keeping behavior consistent across platforms.
+// operationService dials the secret service a store keeps for its operations.
+// The connection belongs to the store and serves every caller, so it is dialled
+// under [context.Background] and no caller's context bounds it or stays
+// referenced by it. A cancelled or expired caller context, for example one
+// handed to a best-effort cleanup Delete, does not tear the connection down
+// mid-operation or for the operations that follow. This matches the
+// macOS/Windows backends, which do not abort an in-flight operation on ctx
+// cancellation.
 //
 // The eager availability probe deliberately does NOT use this: it passes its ctx
 // straight to newService so construction stays bounded and cancellable.
-func operationService(ctx context.Context) (secretService, error) {
-	return newService(context.WithoutCancel(ctx))
+func operationService() (secretService, error) {
+	return newService(context.Background())
 }
 
 // Causes wrapped under the exported [ErrKeychainUnavailable] sentinel. They are
@@ -130,10 +137,10 @@ const defaultProbeTimeout = 2 * time.Second
 // example WSL with no D-Bus session bus, or no gnome-keyring/kwallet running)
 // instead of failing on the first operation.
 //
-// It dials a fresh connection through the newService seam, asks the D-Bus
+// It dials a probe connection through the newService seam, asks the D-Bus
 // daemon whether org.freedesktop.secrets has an owner, and closes the
-// connection immediately — preserving the fresh-connection-per-operation
-// contract. The probe is prompt-safe and side-effect-free: it never activates
+// connection immediately; the connection a store keeps for its operations is
+// dialled on first use. The probe is prompt-safe and side-effect-free: it never activates
 // the backend (newService does not autolaunch a bus), opens a session, or
 // touches any collection or item (see [kc.SecretService.Available]).
 //
@@ -248,8 +255,8 @@ func lockedError(collectionPath dbus.ObjectPath, cause error) error {
 // passwordless keyring the unlock completes silently via the null prompt; on a
 // password-protected keyring it opens the backend's unlock prompt.
 //
-// ctx bounds the prompt wait. It is the caller's original operation context,
-// not the detached connection context from [operationService]: waiting on the
+// ctx bounds the prompt wait. It is the caller's operation context, not the
+// detached context the store's connection was dialled under: waiting on the
 // user is bounded by the caller. A null prompt ignores ctx, so cleanup calls
 // with a cancelled ctx still work on passwordless keyrings.
 //
@@ -309,16 +316,12 @@ var sleepFn = time.Sleep
 // exponential backoff when the secret service rejects it because the
 // collection is locked.
 //
-// The store dials a fresh D-Bus connection for every operation and closes it on
-// return. gnome-keyring scopes an unlock to the session that performed it, so
-// when a previous operation's connection closes the daemon relocks the
-// collection — and that relock can land asynchronously in the middle of a later
-// operation, after we have already observed the collection as unlocked but
-// before the call against the collection runs. The result is an intermittent
-// "Cannot create an item in a locked collection" error even though we unlocked
-// moments earlier. IsLocked cannot guard against this because the state changes
-// between the check and the call, so we react to the authoritative signal — the
-// operation's own locked error — by unlocking again and retrying.
+// A collection can relock underneath an operation: another client may lock
+// it, and some backends relock when a client that unlocked it disconnects. The
+// relock can land after we have observed the collection as unlocked but before
+// the call against the collection runs, so IsLocked cannot guard against it.
+// We react to the authoritative signal, the operation's own locked error, by
+// unlocking again and retrying.
 //
 // itemPaths are unlocked alongside collectionPath. The spec allows an item to
 // be locked independently of its collection (e.g. KeePassXC's per-item access
@@ -357,183 +360,330 @@ func withRelockRetry(ctx context.Context, service secretService, collectionPath 
 	return err
 }
 
+// idleTimeout is how long a store keeps its connection after its last
+// operation.
+const idleTimeout = 30 * time.Second
+
 type keychainStore[T secrets.Secret] struct {
 	serviceGroup string
 	serviceName  string
 	factory      secrets.Factory[T]
+
+	conn connHolder
+}
+
+// serviceConn is what a store reuses across operations.
+type serviceConn struct {
+	service    secretService
+	session    *kc.Session
+	collection dbus.ObjectPath
+	// owner is the backend process the session was opened with. A session
+	// does not survive its backend.
+	owner string
+}
+
+// connHolder owns a store's connection and the lock that serializes its use.
+// An op passed to with runs under the lock and may run twice, so it makes
+// Secret Service calls only; caller-supplied code runs outside it.
+type connHolder struct {
+	once sync.Once
+	// busy holds one token while the connection is in use.
+	busy chan struct{}
+	conn *serviceConn
+	idle *time.Timer
+}
+
+// with runs op on the held connection, dialling one if needed. A stale
+// connection is dropped and op retried once; an op whose reply was lost is
+// not retried, since the service may have applied it.
+func (h *connHolder) with(ctx context.Context, op func(c *serviceConn) error) error {
+	if err := h.lock(ctx); err != nil {
+		return err
+	}
+	defer h.unlock()
+	h.stopIdleLocked()
+	defer h.scheduleIdleCloseLocked()
+	for redialed := false; ; redialed = true {
+		c, err := h.connLocked(ctx)
+		if err != nil {
+			return err
+		}
+		err = op(c)
+		if !staleConnection(err) {
+			return err
+		}
+		h.closeLocked()
+		if redialed || lostReply(err) {
+			return err
+		}
+	}
+}
+
+// lock waits for the holder's lock until ctx is done. A free lock is taken
+// even when ctx is already done.
+func (h *connHolder) lock(ctx context.Context) error {
+	if h.tryLock() {
+		return nil
+	}
+	select {
+	case h.busy <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (h *connHolder) tryLock() bool {
+	h.once.Do(func() { h.busy = make(chan struct{}, 1) })
+	select {
+	case h.busy <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *connHolder) unlock() { <-h.busy }
+
+// connLocked returns the held connection, dialling one if needed. A held
+// connection is dropped when the backend process behind it has changed, since
+// its session died with that process. A held connection that fell back to the
+// default alias resolves it again, because the alias can move.
+func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
+	if c := h.conn; c != nil {
+		owner, err := c.service.Owner(ctx)
+		switch {
+		case err != nil && ctx.Err() != nil:
+			return nil, err
+		case err != nil || owner != c.owner:
+			h.closeLocked()
+		case c.collection == loginKeychainObjectPath:
+			return c, nil
+		default:
+			collection, err := getDefaultCollection(ctx, c.service)
+			if err == nil {
+				c.collection = collection
+				return c, nil
+			}
+			if !staleConnection(err) {
+				return nil, err
+			}
+			h.closeLocked()
+		}
+	}
+	service, err := operationService()
+	if err != nil {
+		return nil, err
+	}
+	owner, err := service.Owner(ctx)
+	if err != nil {
+		_ = service.Close()
+		return nil, err
+	}
+	collection, err := getDefaultCollection(ctx, service)
+	if err != nil {
+		_ = service.Close()
+		return nil, err
+	}
+	session, err := service.OpenSession(ctx, kc.AuthenticationDHAES)
+	if err != nil {
+		_ = service.Close()
+		return nil, err
+	}
+	h.conn = &serviceConn{service: service, session: session, collection: collection, owner: owner}
+	return h.conn, nil
+}
+
+// sessionCloseTimeout bounds the wait for the service to close the session
+// when a store drops its connection. The wait runs under the store's lock, and
+// closing the connection ends the session anyway.
+const sessionCloseTimeout = time.Second
+
+func (h *connHolder) closeLocked() {
+	if h.conn == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sessionCloseTimeout)
+	defer cancel()
+	h.conn.service.CloseSession(ctx, h.conn.session)
+	_ = h.conn.service.Close()
+	h.conn = nil
+}
+
+func (h *connHolder) stopIdleLocked() {
+	if h.idle != nil {
+		h.idle.Stop()
+		h.idle = nil
+	}
+}
+
+func (h *connHolder) scheduleIdleCloseLocked() {
+	if h.conn == nil {
+		return
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(idleTimeout, func() {
+		_ = h.lock(context.Background())
+		defer h.unlock()
+		if h.idle != timer {
+			return
+		}
+		h.idle = nil
+		h.closeLocked()
+	})
+	h.idle = timer
+}
+
+// staleConnection reports whether err means the connection is no longer
+// usable. An error for a missing object is not such an error: backends return
+// it for a deleted item too, and connLocked detects a restarted backend.
+func staleConnection(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, dbus.ErrClosed) || lostReply(err) {
+		return true
+	}
+	var dbusErr dbus.Error
+	if !errors.As(err, &dbusErr) {
+		return false
+	}
+	switch dbusErr.Name {
+	case "org.freedesktop.Secret.Error.NoSession",
+		"org.freedesktop.DBus.Error.ServiceUnknown",
+		"org.freedesktop.DBus.Error.NameHasNoOwner":
+		return true
+	}
+	return false
+}
+
+// lostReply reports whether err means the connection broke while a call was
+// in flight. dbus.ErrClosed is not such an error: nothing was sent.
+func lostReply(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
 func (k *keychainStore[T]) Delete(ctx context.Context, id secrets.ID) error {
-	service, err := operationService(ctx)
-	if err != nil {
-		return err
-	}
-	// NewService dials a fresh private session-bus connection; close it (and
-	// its socket fd) when we return. Deferred before CloseSession so that, by
-	// LIFO order, the session is closed first and the connection last.
-	defer func() { _ = service.Close() }()
+	return k.conn.with(ctx, func(c *serviceConn) error {
+		if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
+			return err
+		}
 
-	objectPath, err := getDefaultCollection(ctx, service)
-	if err != nil {
-		return err
-	}
+		attributes := make(map[string]string)
+		safelySetMetadata(k.serviceGroup, k.serviceName, attributes)
+		safelySetID(id, attributes)
 
-	session, err := service.OpenSession(ctx, kc.AuthenticationDHAES)
-	if err != nil {
-		return err
-	}
-	defer service.CloseSession(session)
+		items, err := c.service.SearchCollection(ctx, c.collection, attributes)
+		if err != nil {
+			return err
+		}
 
-	if err := ensureCollectionUnlocked(ctx, service, objectPath); err != nil {
-		return err
-	}
+		if len(items) == 0 {
+			return nil
+		}
 
-	attributes := make(map[string]string)
-	safelySetMetadata(k.serviceGroup, k.serviceName, attributes)
-	safelySetID(id, attributes)
-
-	items, err := service.SearchCollection(ctx, objectPath, attributes)
-	if err != nil {
-		return err
-	}
-
-	if len(items) == 0 {
-		return nil
-	}
-
-	return withRelockRetry(ctx, service, objectPath, func() error {
-		return service.DeleteItem(ctx, items[0])
-	}, items[0])
+		return withRelockRetry(ctx, c.service, c.collection, func() error {
+			return c.service.DeleteItem(ctx, items[0])
+		}, items[0])
+	})
 }
 
 func (k *keychainStore[T]) Get(ctx context.Context, id secrets.ID) (secrets.Secret, error) {
-	service, err := operationService(ctx)
-	if err != nil {
-		return nil, err
-	}
-	// NewService dials a fresh private session-bus connection; close it (and
-	// its socket fd) when we return. Deferred before CloseSession so that, by
-	// LIFO order, the session is closed first and the connection last.
-	defer func() { _ = service.Close() }()
-
-	objectPath, err := getDefaultCollection(ctx, service)
-	if err != nil {
-		return nil, err
-	}
-
-	session, err := service.OpenSession(ctx, kc.AuthenticationDHAES)
-	if err != nil {
-		return nil, err
-	}
-	defer service.CloseSession(session)
-
-	if err := ensureCollectionUnlocked(ctx, service, objectPath); err != nil {
-		return nil, err
-	}
-
-	searchMetadata := make(map[string]string)
-	safelySetMetadata(k.serviceGroup, k.serviceName, searchMetadata)
-	safelySetID(id, searchMetadata)
-
-	items, err := service.SearchCollection(ctx, objectPath, searchMetadata)
-	if err != nil {
-		return nil, fmt.Errorf("failed to search collection: %w", err)
-	}
-
-	if len(items) == 0 {
-		return nil, secrets.ErrNotFound
-	}
-
-	attributes, err := service.GetAttributes(ctx, items[0])
-	if err != nil {
-		return nil, err
-	}
-	safelyCleanMetadata(attributes)
-
+	var attributes map[string]string
 	var value []byte
-	err = withRelockRetry(ctx, service, objectPath, func() error {
-		var getErr error
-		value, getErr = service.GetSecret(ctx, items[0], *session)
-		return getErr
-	}, items[0])
+	err := k.conn.with(ctx, func(c *serviceConn) error {
+		if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
+			return err
+		}
+
+		searchMetadata := make(map[string]string)
+		safelySetMetadata(k.serviceGroup, k.serviceName, searchMetadata)
+		safelySetID(id, searchMetadata)
+
+		items, err := c.service.SearchCollection(ctx, c.collection, searchMetadata)
+		if err != nil {
+			return fmt.Errorf("failed to search collection: %w", err)
+		}
+
+		if len(items) == 0 {
+			return secrets.ErrNotFound
+		}
+
+		attributes, err = c.service.GetAttributes(ctx, items[0])
+		if err != nil {
+			return err
+		}
+
+		return withRelockRetry(ctx, c.service, c.collection, func() error {
+			var getErr error
+			value, getErr = c.service.GetSecret(ctx, items[0], *c.session)
+			return getErr
+		}, items[0])
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer clear(value)
+	return k.newSecret(ctx, id, attributes, value)
+}
 
-	secret := k.factory(ctx, id)
-	if err := secret.SetMetadata(attributes); err != nil {
-		return nil, err
-	}
-	if err := secret.Unmarshal(value); err != nil {
-		return nil, err
-	}
-
-	return secret, nil
+type storedItem struct {
+	path       dbus.ObjectPath
+	id         secrets.ID
+	attributes map[string]string
+	value      []byte
 }
 
 func (k *keychainStore[T]) GetAllMetadata(ctx context.Context) (map[secrets.ID]secrets.Secret, error) {
-	service, err := operationService(ctx)
-	if err != nil {
-		return nil, err
-	}
-	// NewService dials a fresh private session-bus connection; close it (and
-	// its socket fd) when we return. Deferred before CloseSession so that, by
-	// LIFO order, the session is closed first and the connection last.
-	defer func() { _ = service.Close() }()
+	var items []storedItem
+	err := k.conn.with(ctx, func(c *serviceConn) error {
+		if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
+			return err
+		}
 
-	objectPath, err := getDefaultCollection(ctx, service)
-	if err != nil {
-		return nil, err
-	}
+		searchMetadata := make(map[string]string)
+		safelySetMetadata(k.serviceGroup, k.serviceName, searchMetadata)
 
-	session, err := service.OpenSession(ctx, kc.AuthenticationDHAES)
-	if err != nil {
-		return nil, err
-	}
-	defer service.CloseSession(session)
-
-	if err := ensureCollectionUnlocked(ctx, service, objectPath); err != nil {
-		return nil, err
-	}
-
-	searchMetadata := make(map[string]string)
-	safelySetMetadata(k.serviceGroup, k.serviceName, searchMetadata)
-
-	itemPaths, err := service.SearchCollection(ctx, objectPath, searchMetadata)
-	if err != nil {
-		return nil, fmt.Errorf("failed to search collection: %w", err)
-	}
-
-	// An empty collection is a valid empty result for "list all", not a miss:
-	// return an empty (non-nil) map with a nil error. This matches the macOS and Windows backends, which
-	// have no empty-as-error guard.
-	credentials := make(map[secrets.ID]secrets.Secret, len(itemPaths))
-	for _, itemPath := range itemPaths {
-		attributes, err := service.GetAttributes(ctx, itemPath)
+		itemPaths, err := c.service.SearchCollection(ctx, c.collection, searchMetadata)
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("failed to search collection: %w", err)
 		}
 
-		attrID, ok := attributes["id"]
-		if !ok {
-			return nil, errors.New("secret attributes does not contain `id` field")
-		}
+		items = make([]storedItem, 0, len(itemPaths))
+		for _, itemPath := range itemPaths {
+			attributes, err := c.service.GetAttributes(ctx, itemPath)
+			if err != nil {
+				return err
+			}
 
-		secretID, err := secrets.ParseID(attrID)
-		if err != nil {
-			return nil, err
-		}
-		safelyCleanMetadata(attributes)
+			attrID, ok := attributes["id"]
+			if !ok {
+				return errors.New("secret attributes does not contain `id` field")
+			}
 
-		secret := k.factory(ctx, secretID)
-		if err := secret.SetMetadata(attributes); err != nil {
-			return nil, err
+			secretID, err := secrets.ParseID(attrID)
+			if err != nil {
+				return err
+			}
+			items = append(items, storedItem{id: secretID, attributes: attributes})
 		}
-
-		credentials[secretID] = secret
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
+	credentials := make(map[secrets.ID]secrets.Secret, len(items))
+	for _, item := range items {
+		safelyCleanMetadata(item.attributes)
+
+		secret := k.factory(ctx, item.id)
+		if err := secret.SetMetadata(item.attributes); err != nil {
+			return nil, err
+		}
+
+		credentials[item.id] = secret
+	}
 	return credentials, nil
 }
 
@@ -547,114 +697,78 @@ func (k *keychainStore[T]) Save(ctx context.Context, id secrets.ID, secret secre
 		return secrets.ErrEmptySecret
 	}
 
-	service, err := operationService(ctx)
-	if err != nil {
-		return err
-	}
-	// NewService dials a fresh private session-bus connection; close it (and
-	// its socket fd) when we return. Deferred before CloseSession so that, by
-	// LIFO order, the session is closed first and the connection last.
-	defer func() { _ = service.Close() }()
-
-	objectPath, err := getDefaultCollection(ctx, service)
-	if err != nil {
-		return err
-	}
-
-	session, err := service.OpenSession(ctx, kc.AuthenticationDHAES)
-	if err != nil {
-		return err
-	}
-	defer service.CloseSession(session)
-
-	if err := ensureCollectionUnlocked(ctx, service, objectPath); err != nil {
-		return err
-	}
-
-	sessSecret, err := session.NewSecret(value)
-	if err != nil {
-		return err
-	}
-
 	attributes := make(map[string]string)
 	maps.Copy(attributes, secret.Metadata())
 	safelySetMetadata(k.serviceGroup, k.serviceName, attributes)
 	safelySetID(id, attributes)
 
-	label := k.itemLabel(id.String())
+	return k.conn.with(ctx, func(c *serviceConn) error {
+		if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
+			return err
+		}
 
-	// Find existing items for this identity by the stable triple only
-	// {service:group, service:name, id}, never the volatile metadata, so a
-	// changed metadata value can never hide a previously-stored item. This is
-	// what makes the in-place update below reliable and stops the duplicate
-	// accumulation described in issue #446.
-	ident := make(map[string]string)
-	safelySetMetadata(k.serviceGroup, k.serviceName, ident)
-	safelySetID(id, ident)
+		sessSecret, err := c.session.NewSecret(value)
+		if err != nil {
+			return err
+		}
 
-	items, err := service.SearchCollection(ctx, objectPath, ident)
-	if err != nil {
-		return err
-	}
+		label := k.itemLabel(id.String())
 
-	// Nothing stored yet: create a fresh item.
-	if len(items) == 0 {
-		properties := kc.NewSecretProperties(label, attributes)
-		return withRelockRetry(ctx, service, objectPath, func() error {
-			_, createErr := service.CreateItem(ctx, objectPath, properties, sessSecret, kc.ReplaceBehaviorReplace)
-			return createErr
-		})
-	}
+		// Find existing items for this identity by the stable triple only
+		// {service:group, service:name, id}, never the volatile metadata, so a
+		// changed metadata value can never hide a previously-stored item. This is
+		// what makes the in-place update below reliable and stops the duplicate
+		// accumulation described in issue #446.
+		ident := make(map[string]string)
+		safelySetMetadata(k.serviceGroup, k.serviceName, ident)
+		safelySetID(id, ident)
 
-	// Update the first match in place. Its object path is preserved, so the
-	// secret is never momentarily absent and no duplicate is minted. Writing the
-	// secret value IS the operation, so only its failure fails Save; refreshing
-	// the attributes and label and collapsing any pre-existing duplicates are
-	// best-effort (the secret is already stored) and must not flip the result.
-	primary := items[0]
-	if err := withRelockRetry(ctx, service, objectPath, func() error {
-		return service.SetItemSecret(ctx, primary, sessSecret)
-	}, primary); err != nil {
-		return err
-	}
-	_ = service.SetItemAttributes(ctx, primary, attributes)
-	_ = service.SetItemLabel(ctx, primary, label)
-	for _, dup := range items[1:] {
-		// Best-effort, but still relock-aware: a collection that relocks
-		// mid-collapse would otherwise leave the duplicates the whole feature
-		// exists to drain (see withRelockRetry and issue #446).
-		_ = withRelockRetry(ctx, service, objectPath, func() error {
-			return service.DeleteItem(ctx, dup)
-		}, dup)
-	}
+		items, err := c.service.SearchCollection(ctx, c.collection, ident)
+		if err != nil {
+			return err
+		}
 
-	return nil
+		// Nothing stored yet: create a fresh item.
+		if len(items) == 0 {
+			properties := kc.NewSecretProperties(label, attributes)
+			return withRelockRetry(ctx, c.service, c.collection, func() error {
+				_, createErr := c.service.CreateItem(ctx, c.collection, properties, sessSecret, kc.ReplaceBehaviorReplace)
+				return createErr
+			})
+		}
+
+		// Update the first match in place. Its object path is preserved, so the
+		// secret is never momentarily absent and no duplicate is minted. Writing the
+		// secret value IS the operation, so only its failure fails Save; refreshing
+		// the attributes and label and collapsing any pre-existing duplicates are
+		// best-effort (the secret is already stored) and must not flip the result.
+		primary := items[0]
+		if err := withRelockRetry(ctx, c.service, c.collection, func() error {
+			return c.service.SetItemSecret(ctx, primary, sessSecret)
+		}, primary); err != nil {
+			return err
+		}
+		_ = c.service.SetItemAttributes(ctx, primary, attributes)
+		_ = c.service.SetItemLabel(ctx, primary, label)
+		for _, dup := range items[1:] {
+			// Best-effort, but still relock-aware: a collection that relocks
+			// mid-collapse would otherwise leave the duplicates the whole feature
+			// exists to drain (see withRelockRetry and issue #446).
+			_ = withRelockRetry(ctx, c.service, c.collection, func() error {
+				return c.service.DeleteItem(ctx, dup)
+			}, dup)
+		}
+
+		return nil
+	})
 }
 
 func (k *keychainStore[T]) Upsert(ctx context.Context, id secrets.ID, secret secrets.Secret) error {
 	return k.Save(ctx, id, secret)
 }
 
-// loadSecret fetches the raw secret value for itemPath, zeroes it after use,
-// and returns a fully populated Secret. collectionPath is the enclosing
-// collection, used to re-unlock if it relocks mid-read (see withRelockRetry).
-func (k *keychainStore[T]) loadSecret(
-	ctx context.Context,
-	id secrets.ID,
-	svc secretService,
-	collectionPath, itemPath dbus.ObjectPath,
-	session *kc.Session,
-	attributes map[string]string,
-) (secrets.Secret, error) {
-	var value []byte
-	err := withRelockRetry(ctx, svc, collectionPath, func() error {
-		var getErr error
-		value, getErr = svc.GetSecret(ctx, itemPath, *session)
-		return getErr
-	}, itemPath)
-	if err != nil {
-		return nil, err
-	}
+// newSecret builds the caller's Secret and zeroes value.
+func (k *keychainStore[T]) newSecret(ctx context.Context, id secrets.ID, attributes map[string]string, value []byte) (secrets.Secret, error) {
 	defer clear(value)
 
 	safelyCleanMetadata(attributes)
@@ -663,32 +777,98 @@ func (k *keychainStore[T]) loadSecret(
 	if err := secret.SetMetadata(attributes); err != nil {
 		return nil, err
 	}
-	return secret, secret.Unmarshal(value)
+	if err := secret.Unmarshal(value); err != nil {
+		return nil, err
+	}
+	return secret, nil
 }
 
-//gocyclo:ignore
+// Filter takes the connection once to list and once to read, so pattern runs
+// between the two, outside the lock.
+//
+// An item path is only good for the backend process and collection it was
+// listed on: kwalletd5 numbers its items again when it starts. If either
+// changed before the read, Filter looks the matched IDs up again, so a value
+// is never returned under another item's ID.
 func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) (map[secrets.ID]secrets.Secret, error) {
-	service, err := operationService(ctx)
+	var (
+		items      []storedItem
+		owner      string
+		collection dbus.ObjectPath
+	)
+	err := k.conn.with(ctx, func(c *serviceConn) error {
+		var err error
+		items, err = k.filterCandidates(ctx, c)
+		owner, collection = c.owner, c.collection
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	// NewService dials a fresh private session-bus connection; close it (and
-	// its socket fd) when we return. Deferred before CloseSession so that, by
-	// LIFO order, the session is closed first and the connection last.
-	defer func() { _ = service.Close() }()
 
-	objectPath, err := getDefaultCollection(ctx, service)
+	// filter any secrets we couldn't filter through the keychain API
+	items = slices.DeleteFunc(items, func(item storedItem) bool { return !pattern.Match(item.id) })
+	if len(items) == 0 {
+		return map[secrets.ID]secrets.Secret{}, nil
+	}
+
+	defer func() {
+		for _, item := range items {
+			clear(item.value)
+		}
+	}()
+	err = k.conn.with(ctx, func(c *serviceConn) error {
+		if c.owner != owner || c.collection != collection {
+			candidates, err := k.filterCandidates(ctx, c)
+			if err != nil {
+				return err
+			}
+			matched := make(map[secrets.ID]struct{}, len(items))
+			for _, item := range items {
+				clear(item.value)
+				matched[item.id] = struct{}{}
+			}
+			items = slices.DeleteFunc(candidates, func(item storedItem) bool {
+				_, ok := matched[item.id]
+				return !ok
+			})
+			owner, collection = c.owner, c.collection
+		} else if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
+			// kwalletd5 answers GetSecret on a locked wallet with an empty
+			// value, not an error.
+			return err
+		}
+		for i := range items {
+			item := &items[i]
+			clear(item.value)
+			if err := withRelockRetry(ctx, c.service, c.collection, func() error {
+				var getErr error
+				item.value, getErr = c.service.GetSecret(ctx, item.path, *c.session)
+				return getErr
+			}, item.path); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	session, err := service.OpenSession(ctx, kc.AuthenticationDHAES)
-	if err != nil {
-		return nil, err
+	credentials := make(map[secrets.ID]secrets.Secret, len(items))
+	for _, item := range items {
+		secret, err := k.newSecret(ctx, item.id, item.attributes, item.value)
+		if err != nil {
+			return nil, err
+		}
+		credentials[item.id] = secret
 	}
-	defer service.CloseSession(session)
+	return credentials, nil
+}
 
-	if err := ensureCollectionUnlocked(ctx, service, objectPath); err != nil {
+// filterCandidates lists the store's items on c that carry a valid secret ID.
+func (k *keychainStore[T]) filterCandidates(ctx context.Context, c *serviceConn) ([]storedItem, error) {
+	if err := ensureCollectionUnlocked(ctx, c.service, c.collection); err != nil {
 		return nil, err
 	}
 
@@ -698,14 +878,14 @@ func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) 
 	// only concrete types are used
 	safelySetMetadata(k.serviceGroup, k.serviceName, attributes)
 
-	itemPaths, err := service.SearchCollection(ctx, objectPath, attributes)
+	itemPaths, err := c.service.SearchCollection(ctx, c.collection, attributes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to search collection: %w", err)
 	}
 
-	credentials := make(map[secrets.ID]secrets.Secret)
+	items := make([]storedItem, 0, len(itemPaths))
 	for _, itemPath := range itemPaths {
-		attributes, err := service.GetAttributes(ctx, itemPath)
+		attributes, err := c.service.GetAttributes(ctx, itemPath)
 		if err != nil {
 			return nil, err
 		}
@@ -725,18 +905,7 @@ func (k *keychainStore[T]) Filter(ctx context.Context, pattern secrets.Pattern) 
 		if err != nil {
 			continue
 		}
-
-		// filter any secrets we couldn't filter through the keychain API
-		if !pattern.Match(secretID) {
-			continue
-		}
-
-		secret, err := k.loadSecret(ctx, secretID, service, objectPath, itemPath, session, attributes)
-		if err != nil {
-			return nil, err
-		}
-		credentials[secretID] = secret
+		items = append(items, storedItem{path: itemPath, id: secretID, attributes: attributes})
 	}
-
-	return credentials, nil
+	return items, nil
 }

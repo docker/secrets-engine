@@ -68,14 +68,14 @@ host; a caller-supplied deadline always wins. On macOS/Windows the probe is a
 no-op and `ctx` is unused. `New` does not retain `ctx`: it governs construction
 only, not later store operations.
 
-On Linux the check dials a fresh connection through the same path every
-operation uses and asks the **D-Bus daemon** whether `org.freedesktop.secrets`
+On Linux the check dials a probe connection through the same dial path the
+store uses and asks the **D-Bus daemon** whether `org.freedesktop.secrets`
 has an owner, via `org.freedesktop.DBus.NameHasOwner`. It is intentionally
 **prompt-safe and side-effect-free**: the query is answered by `dbus-daemon` from
 its own name registry and is never forwarded to the Secret Service backend, so it
 can never reach a password/unlock prompt, never activates the backend, and never
-touches a collection or item. The probe connection is closed immediately,
-preserving the fresh-connection-per-operation design.
+touches a collection or item. The probe connection is closed immediately;
+the connection a store keeps for its operations is dialled on first use.
 
 The dial itself never launches a session bus: `NewService` uses
 `dbus.SessionBusPrivateNoAutoStartup` rather than `dbus.ConnectSessionBus`, so on

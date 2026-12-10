@@ -296,3 +296,36 @@ func TestItemCallsCallerDeadline(t *testing.T) {
 		})
 	}
 }
+
+type promptFunc func()
+
+func (p promptFunc) Prompt(string) *dbus.Error {
+	p()
+	return nil
+}
+
+func TestPromptAndWaitIgnoresAnotherPromptsCompletion(t *testing.T) {
+	const (
+		promptIface     = "org.freedesktop.Secret.Prompt"
+		cancelledPrompt = dbus.ObjectPath("/org/freedesktop/secrets/prompt/p1")
+		ownPrompt       = dbus.ObjectPath("/org/freedesktop/secrets/prompt/p2")
+	)
+	svc, backend := newDelayedSessionService(t)
+	signals := make(chan *dbus.Signal, 16)
+	svc.conn.Signal(signals)
+	svc.signalCh = signals
+	completed := func(prompt dbus.ObjectPath, dismissed bool) {
+		require.NoError(t, backend.conn.Emit(prompt, promptIface+".Completed", dismissed, dbus.MakeVariant("")))
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	require.NoError(t, backend.conn.Export(promptFunc(cancel), cancelledPrompt, promptIface))
+	_, err := svc.PromptAndWait(ctx, cancelledPrompt)
+	require.ErrorIs(t, err, context.Canceled)
+
+	completed(cancelledPrompt, false)
+	require.NoError(t, backend.conn.Export(promptFunc(func() { completed(ownPrompt, true) }), ownPrompt, promptIface))
+	_, err = svc.PromptAndWait(t.Context(), ownPrompt)
+	require.ErrorAs(t, err, &PromptDismissedError{},
+		"the wait must end on its own prompt's dismissal, not on the cancelled prompt's completion")
+}
