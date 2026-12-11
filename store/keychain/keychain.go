@@ -72,8 +72,12 @@ func WithDarwinOptions(opt DarwinOptions) Option {
 	})
 }
 
-// WithUseDataProtectionKeychain forces the use of entitlements to share
-// credentials stored in the keychain between applications
+// WithUseDataProtectionKeychain stores credentials in the data protection
+// keychain, scoped to the service group as their keychain access group, so
+// applications entitled for that group can share them.
+//
+// The calling binary must carry a keychain-access-groups entitlement that
+// includes the service group.
 func WithUseDataProtectionKeychain() DarwinOptions {
 	return func(do darwinOptions) error {
 		do.setUseDataProtectionKeychain(true)
@@ -88,10 +92,14 @@ func WithUseDataProtectionKeychain() DarwinOptions {
 // A ServiceGroup is added to an item stored by the keychain under the item's
 // attributes and label. Many applications can share the same serviceGroup.
 //
-// On macOS it is important that the service group matches the Keychain Access
-// Groups. This prevents access from other applications not inside the Keychain
-// Access group.
+// On macOS the service group is the Keychain Access Group of an item only
+// with [WithUseDataProtectionKeychain]. It must then match the application's
+// Keychain Access Groups, which prevents access from applications outside the
+// group.
 // https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps#Set-your-apps-access-groups
+// Without that option the store uses only the login keychain, which has no
+// access groups: the service group only tags the item, and the service name
+// alone scopes it.
 //
 // On Linux the service group is added to the attributes of a secret to tag
 // the item. The secrets service API does not have the concept of a scoped item

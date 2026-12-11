@@ -224,7 +224,7 @@ func TestUpsert(t *testing.T) {
 		query := kc.NewItem()
 		query.SetSecClass(kc.SecClassGenericPassword)
 		query.SetService(serviceName)
-		query.SetAccessGroup(serviceGroup)
+		query.SetUseDataProtectionKeychain(kc.UseDataProtectionKeychainNo)
 		query.SetAccount(id.String())
 		marker := kc.NewItem()
 		marker.SetComment("set-outside-the-store")
