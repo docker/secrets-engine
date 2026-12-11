@@ -15,7 +15,7 @@ require (
 	github.com/docker/secrets-engine/client v1.1.1
 	github.com/docker/secrets-engine/plugin v0.5.0
 	github.com/docker/secrets-engine/secrets v1.0.0
-	github.com/docker/secrets-engine/store v1.0.0
+	github.com/docker/secrets-engine/store v1.1.0
 	github.com/joho/godotenv v1.5.1
 	github.com/spf13/cobra v1.10.1
 	github.com/stretchr/testify v1.12.1
