@@ -78,6 +78,49 @@ $ docker pass run -e DB_PASSWORD=se://POSTGRES_PASSWORD -- ./deploy.sh
 `--env-file` files, and in `--env` flags, then starts the command with the
 resolved values. It needs the Secrets Engine daemon to be running.
 
+### Install a plugin
+
+`docker pass plugins install` builds a Secrets Engine plugin from Go source and
+copies the binary into the engine's plugin directory:
+
+```console
+$ docker pass plugins install example.com/acme/plugin
+$ docker pass plugins install example.com/acme/plugin@v0.1.0
+$ docker pass plugins install ./acme-plugin
+```
+
+The first two fetch the package and build it, at the latest or the named
+version; the last builds a local directory.
+
+> [!WARNING]
+> A plugin is untrusted code: Docker does not verify it, and the engine runs it
+> with your user's permissions. Audit the source before you install it.
+
+To skip the confirmation prompt use the `--yes` flag.
+
+It needs the Go toolchain and accepts only binaries that use the
+[`plugin`](../../plugin) SDK. The file name becomes the plugin name; change it
+with `--name`. If the plugin directory is not writable, run the command with
+`sudo`: the build still runs as the user who called `sudo`, with that user's
+groups. On Windows, run the command from an elevated terminal; the build then
+runs elevated too. The engine loads plugins at startup, so restart it
+afterwards.
+
+### Uninstall a plugin
+
+`docker pass plugins uninstall` deletes plugins from the engine's plugin
+directory by file name:
+
+```console
+$ docker pass plugins uninstall acme
+```
+
+If the plugin directory is not writable, run the command with `sudo`. A deleted
+plugin keeps running until the engine restarts, so restart it afterwards.
+
+`plugins install` and `plugins uninstall` exist only in builds whose engine
+launches plugins from a directory.
+
 ### Troubleshooting
 
 - **Locked keychain (Linux):** log in to the desktop session, or run
@@ -149,3 +192,20 @@ back to another store there if your application supports one.
 connect to Docker Desktop's socket by default; pass `commands.WithSocketPath`
 to use another one, and `commands.WithTimeout` or
 `commands.WithResponseTimeout` to change the timeouts.
+
+`commands.PluginsCommand(pluginDir)` returns the `plugins` group with `install`
+and `uninstall`. It needs neither the store nor the engine. Pass it the
+directory your engine launches plugins from, and add it only where that
+directory exists:
+
+```go
+plugins, err := commands.PluginsCommand("/usr/local/lib/myapp/plugins")
+if err != nil {
+	log.Fatal(err)
+}
+root.AddCommand(plugins)
+```
+
+To extend the group, add your own subcommands to the returned command.
+`commands.InstallCommand(pluginDir)` and `commands.UninstallCommand(pluginDir)`
+return the two commands on their own, for a `plugins` group you build yourself.
