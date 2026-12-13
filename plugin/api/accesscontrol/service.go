@@ -41,35 +41,60 @@ func NewAccessControlHandler(acm AccessControl) accesscontrolv1rpc.AccessControl
 }
 
 func (s *accessControlService) Authorize(ctx context.Context, msg *accesscontrolv1.AuthorizeRequest) (*accesscontrolv1.AuthorizeResponse, error) {
-	if !msg.HasGetSecrets() {
-		return nil, rpc.NewError(rpc.CodeInvalidArgument, errors.New("missing or unsupported operation"))
-	}
-	msgPatterns := msg.GetGetSecrets().GetPatterns()
-	patterns, err := parse.Patterns(msgPatterns)
-	if err != nil {
-		return nil, err
+	var (
+		req     AuthorizeRequest
+		subject string
+	)
+	switch msg.WhichOperation() {
+	case accesscontrolv1.AuthorizeRequest_GetSecrets_case:
+		msgPatterns := msg.GetGetSecrets().GetPatterns()
+		patterns, err := parse.Patterns(msgPatterns)
+		if err != nil {
+			return nil, err
+		}
+		req.Patterns = patterns
+		subject = fmt.Sprintf("%q", msgPatterns)
+	case accesscontrolv1.AuthorizeRequest_AddTrustedCertificate_case:
+		if !s.authorizesTrustedCertificates() {
+			return nil, errUnsupportedOperation()
+		}
+		op, err := addTrustedCertificateFromProto(msg.GetAddTrustedCertificate())
+		if err != nil {
+			return nil, err
+		}
+		req.AddTrustedCertificate = op
+		subject = "add_trusted_certificate"
+	case accesscontrolv1.AuthorizeRequest_DeleteTrustedCertificate_case:
+		if !s.authorizesTrustedCertificates() {
+			return nil, errUnsupportedOperation()
+		}
+		op, err := deleteTrustedCertificateFromProto(msg.GetDeleteTrustedCertificate())
+		if err != nil {
+			return nil, err
+		}
+		req.DeleteTrustedCertificate = op
+		subject = "delete_trusted_certificate"
+	default:
+		return nil, errUnsupportedOperation()
 	}
 
 	requester := msg.GetRequester()
 	if requester == nil {
 		return nil, rpc.NewError(rpc.CodeInvalidArgument, fmt.Errorf("requester is required"))
 	}
-	req := AuthorizeRequest{
-		Patterns: patterns,
-		ProcessInfo: ProcessInfo{
-			PID:                int(requester.GetPid()),
-			Name:               requester.GetName(),
-			AbsoluteBinaryPath: requester.GetAbsoluteBinaryPath(),
-		},
-		SigningInfo: signingInfoFromProto(requester),
+	req.ProcessInfo = ProcessInfo{
+		PID:                int(requester.GetPid()),
+		Name:               requester.GetName(),
+		AbsoluteBinaryPath: requester.GetAbsoluteBinaryPath(),
 	}
+	req.SigningInfo = signingInfoFromProto(requester)
 
 	resp, err := s.ac.Authorize(ctx, req)
 	if err != nil {
 		if errors.Is(err, secrets.ErrAccessDenied) {
 			return nil, rpc.NewError(rpc.CodePermissionDenied, secrets.ErrAccessDenied)
 		}
-		return nil, rpc.NewError(rpc.CodeInternal, fmt.Errorf("authorize failed for %q: %w", msgPatterns, err))
+		return nil, rpc.NewError(rpc.CodeInternal, fmt.Errorf("authorize failed for %s: %w", subject, err))
 	}
 	decision := accesscontrolv1.Decision_DECISION_DENY
 	if resp.Allow {
