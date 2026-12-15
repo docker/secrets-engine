@@ -88,21 +88,20 @@ var _ secretService = (*kc.SecretService)(nil)
 // newService dials a fresh secret service bound to ctx (see [kc.NewService] for
 // what ctx bounds). It is a package var so tests can substitute a fake;
 // production always returns a real [kc.SecretService].
-var newService = func(ctx context.Context) (secretService, error) { return kc.NewService(ctx) }
+var newService = func(ctx context.Context, handshakeDeadline time.Time) (secretService, error) {
+	return kc.NewServiceWithHandshakeDeadline(ctx, handshakeDeadline)
+}
 
-// operationService dials the secret service a store keeps for its operations.
-// The connection belongs to the store and serves every caller, so it is dialled
-// under [context.Background] and no caller's context bounds it or stays
-// referenced by it. A cancelled or expired caller context, for example one
-// handed to a best-effort cleanup Delete, does not tear the connection down
-// mid-operation or for the operations that follow. This matches the
-// macOS/Windows backends, which do not abort an in-flight operation on ctx
-// cancellation.
-//
-// The eager availability probe deliberately does NOT use this: it passes its ctx
-// straight to newService so construction stays bounded and cancellable.
-func operationService() (secretService, error) {
-	return newService(context.Background())
+// A live caller can shorten the initial handshake. Only the deadline crosses
+// into setup. The store owns the connection and must not retain caller values
+// or close it when that operation ends. Best-effort cleanup may start with an
+// already cancelled context and still needs a chance to connect.
+func operationService(ctx context.Context) (secretService, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok || ctx.Err() != nil || time.Until(deadline) <= 0 {
+		deadline = time.Time{}
+	}
+	return newService(context.Background(), deadline)
 }
 
 // Causes wrapped under the exported [ErrKeychainUnavailable] sentinel. They are
@@ -160,7 +159,7 @@ func ensureAvailable(ctx context.Context) error {
 		defer cancel()
 	}
 
-	service, err := newService(ctx)
+	service, err := newService(ctx, time.Time{})
 	if err != nil {
 		return fmt.Errorf("%w: %w: %w", ErrKeychainUnavailable, errSessionBusUnavailable, err)
 	}
@@ -471,7 +470,7 @@ func (h *connHolder) connLocked(ctx context.Context) (*serviceConn, error) {
 			h.closeLocked()
 		}
 	}
-	service, err := operationService()
+	service, err := operationService(ctx)
 	if err != nil {
 		return nil, err
 	}

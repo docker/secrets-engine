@@ -81,3 +81,27 @@ func TestNewServiceCallerDeadlineBoundsHandshake(t *testing.T) {
 	assert.Nil(t, svc)
 	assert.Less(t, time.Since(start), 5*time.Second, "the caller's deadline must bound the handshake")
 }
+
+func TestStoreHandshakeUsesEarlierDeadline(t *testing.T) {
+	for _, shorter := range []string{"caller", "default"} {
+		t.Run(shorter, func(t *testing.T) {
+			silentBus(t)
+			original := handshakeTimeout
+			t.Cleanup(func() { handshakeTimeout = original })
+			handshakeTimeout = 50 * time.Millisecond
+			budget := time.Hour
+			if shorter == "caller" {
+				handshakeTimeout, budget = budget, handshakeTimeout
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			watchdog := time.AfterFunc(5*time.Second, cancel)
+			defer watchdog.Stop()
+
+			svc, err := NewServiceWithHandshakeDeadline(ctx, time.Now().Add(budget))
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			require.Nil(t, svc)
+			require.NoError(t, ctx.Err())
+		})
+	}
+}
