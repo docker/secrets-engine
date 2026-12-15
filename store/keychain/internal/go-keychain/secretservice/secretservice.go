@@ -104,6 +104,12 @@ var ErrNoSessionBus = errors.New("no D-Bus session bus available")
 // socket dial fails immediately when the socket is missing or unaccepting, and
 // the pre-dial stat covers the common stale-address case.
 func NewService(ctx context.Context) (*SecretService, error) {
+	return NewServiceWithHandshakeDeadline(ctx, time.Time{})
+}
+
+// NewServiceWithHandshakeDeadline lets a caller shorten the default handshake
+// timeout on an unbounded connection. The connection itself follows ctx.
+func NewServiceWithHandshakeDeadline(ctx context.Context, deadline time.Time) (*SecretService, error) {
 	if paths, missing := sessionBusMissingSocket(); missing {
 		return nil, fmt.Errorf("%w: no session bus socket exists (%s)", ErrNoSessionBus, paths)
 	}
@@ -113,17 +119,21 @@ func NewService(ctx context.Context) (*SecretService, error) {
 	}
 	// The handshake calls take no context. Closing the connection unblocks
 	// them, so that is how an overrunning handshake is stopped.
+	timeout := handshakeTimeout
 	overran := func() bool { return false }
 	if _, ok := ctx.Deadline(); !ok {
-		hctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
+		if !deadline.IsZero() {
+			timeout = min(timeout, max(0, time.Until(deadline)))
+		}
+		hctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		stop := context.AfterFunc(hctx, func() { _ = conn.Close() })
-		overran = func() bool { return !stop() }
+		overran = func() bool { return !stop() || hctx.Err() != nil }
 	}
 	signalCh, err := handshake(conn)
 	if overran() {
 		_ = conn.Close()
-		return nil, fmt.Errorf("dbus handshake timed out after %s: %w", handshakeTimeout, context.DeadlineExceeded)
+		return nil, fmt.Errorf("dbus handshake timed out after %s: %w", timeout, context.DeadlineExceeded)
 	}
 	if err != nil {
 		_ = conn.Close()

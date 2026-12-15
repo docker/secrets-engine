@@ -66,7 +66,7 @@ func withHookedFake(t *testing.T, fake *hookedFake) {
 	t.Helper()
 	orig := newService
 	t.Cleanup(func() { newService = orig })
-	newService = func(context.Context) (secretService, error) {
+	newService = func(context.Context, time.Time) (secretService, error) {
 		fake.opened.Add(1)
 		return fake, nil
 	}
@@ -208,7 +208,7 @@ func TestKeychainFilterResolvesItemsAgainAfterBackendRestart(t *testing.T) {
 			}
 			orig := newService
 			t.Cleanup(func() { newService = orig })
-			newService = func(context.Context) (secretService, error) { return fake, nil }
+			newService = func(context.Context, time.Time) (secretService, error) { return fake, nil }
 			ks := setupKeychain(t, nil)
 
 			restart := func() { fake.owner = ":1.2" }

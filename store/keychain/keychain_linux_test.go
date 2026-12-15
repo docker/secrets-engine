@@ -263,7 +263,7 @@ func withFakeService(t *testing.T, fake *fakeService) {
 	t.Helper()
 	orig := newService
 	t.Cleanup(func() { newService = orig })
-	newService = func(context.Context) (secretService, error) {
+	newService = func(context.Context, time.Time) (secretService, error) {
 		fake.opened.Add(1)
 		return fake, nil
 	}
@@ -407,7 +407,7 @@ func TestKeychainDialsConnectionUnderOwnContext(t *testing.T) {
 	ks := setupKeychain(t, nil)
 
 	var dialCtx context.Context
-	newService = func(ctx context.Context) (secretService, error) {
+	newService = func(ctx context.Context, _ time.Time) (secretService, error) {
 		dialCtx = ctx
 		return fake, nil
 	}
@@ -420,6 +420,43 @@ func TestKeychainDialsConnectionUnderOwnContext(t *testing.T) {
 	require.NotNil(t, dialCtx)
 	require.NoError(t, dialCtx.Err(), "the connection must outlive the caller's ctx")
 	assert.Nil(t, dialCtx.Value(callerKey{}), "the connection must not keep the caller's ctx values")
+}
+
+func TestKeychainFirstOperationDeadline(t *testing.T) {
+	for _, mode := range []string{"live", "cancelled", "expired"} {
+		t.Run(mode, func(t *testing.T) {
+			fake := &fakeService{}
+			withFakeService(t, fake)
+			ks := setupKeychain(t, nil)
+
+			deadline := time.Now().Add(time.Minute)
+			if mode == "expired" {
+				deadline = time.Now().Add(-time.Minute)
+			}
+			ctx, cancel := context.WithDeadline(t.Context(), deadline)
+			defer cancel()
+			if mode == "cancelled" {
+				cancel()
+			}
+
+			var dialCtx context.Context
+			var handshakeDeadline time.Time
+			newService = func(lifetime context.Context, limit time.Time) (secretService, error) {
+				dialCtx, handshakeDeadline = lifetime, limit
+				return fake, nil
+			}
+			_, err := ks.Get(ctx, secrets.MustParseID("com.test.test/test/missing"))
+			require.ErrorIs(t, err, secrets.ErrNotFound)
+			cancel()
+			require.NotNil(t, dialCtx)
+			require.Nil(t, dialCtx.Done())
+			if mode == "live" {
+				require.Equal(t, deadline, handshakeDeadline)
+			} else {
+				require.True(t, handshakeDeadline.IsZero())
+			}
+		})
+	}
 }
 
 func TestKeychainBoundsSessionCloseOnIdle(t *testing.T) {
@@ -1285,7 +1322,7 @@ func TestNewProbeNoSessionBus(t *testing.T) {
 	orig := newService
 	t.Cleanup(func() { newService = orig })
 	dialErr := errors.New("dbus: dial failed")
-	newService = func(context.Context) (secretService, error) { return nil, dialErr }
+	newService = func(context.Context, time.Time) (secretService, error) { return nil, dialErr }
 
 	_, err := New(t.Context(), "com.test.test", "test", func(_ context.Context, _ secrets.ID) secrets.Secret {
 		return &mocks.MockCredential{}
