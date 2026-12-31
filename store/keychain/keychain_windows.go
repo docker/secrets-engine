@@ -37,6 +37,10 @@ var (
 	ErrNoLogonSession             = errors.New("logon session does not exist or there is no credential set associated with this logon session")
 	sysErrInvalidCredentialFlags  = windows.ERROR_INVALID_FLAGS
 	sysErrNoSuchLogonSession      = windows.ERROR_NO_SUCH_LOGON_SESSION
+	listCredentials               = wincred.List
+	deleteGenericCredential       = func(target string) error {
+		return wincred.NewGenericCredential(target).Delete()
+	}
 )
 
 const (
@@ -130,27 +134,51 @@ func (k *keychainStore[T]) readChunks(id secrets.ID, count int) ([]byte, error) 
 	return blob, nil
 }
 
-// deleteChunks removes chunk credentials for id until none remain.
+// isChunkForPrefix reports whether cred is a chunk credential belonging to the
+// secret whose chunk target-name prefix is prefix ("<label>:chunk:").
+func isChunkForPrefix(cred *wincred.Credential, prefix string) bool {
+	if cred == nil || !isChunkCredential(cred.Attributes) {
+		return false
+	}
+	if len(cred.TargetName) <= len(prefix) || !strings.EqualFold(cred.TargetName[:len(prefix)], prefix) {
+		return false
+	}
+	idx, err := strconv.Atoi(cred.TargetName[len(prefix):])
+	return err == nil && idx >= 0
+}
+
+// deleteChunks removes all chunk credentials for id, including chunks after
+// missing gaps (for example after an interrupted rewrite).
 // It is safe to call when no chunks exist.
 func (k *keychainStore[T]) deleteChunks(id secrets.ID) error {
-	for i := 0; ; i++ {
-		g := wincred.NewGenericCredential(k.itemChunkLabel(id, i))
-		err := g.Delete()
-		if err != nil {
+	credentials, err := listCredentials()
+	if err != nil {
+		if errors.Is(err, wincred.ErrElementNotFound) {
+			return nil
+		}
+		return mapWindowsCredentialError(err)
+	}
+
+	prefix := k.itemLabel(id.String()) + ":chunk:"
+	for _, cred := range credentials {
+		if !isChunkForPrefix(cred, prefix) {
+			continue
+		}
+		if err := deleteGenericCredential(cred.TargetName); err != nil {
 			if errors.Is(err, wincred.ErrElementNotFound) {
-				return nil
+				continue
 			}
 			return mapWindowsCredentialError(err)
 		}
 	}
+	return nil
 }
 
 func (k *keychainStore[T]) Delete(_ context.Context, id secrets.ID) error {
 	if err := k.deleteChunks(id); err != nil {
 		return err
 	}
-	g := wincred.NewGenericCredential(k.itemLabel(id.String()))
-	err := g.Delete()
+	err := deleteGenericCredential(k.itemLabel(id.String()))
 	if err != nil && !errors.Is(err, wincred.ErrElementNotFound) {
 		return mapWindowsCredentialError(err)
 	}
