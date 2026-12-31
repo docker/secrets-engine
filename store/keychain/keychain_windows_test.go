@@ -17,6 +17,7 @@
 package keychain
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/docker/secrets-engine/secrets"
 	"github.com/docker/secrets-engine/store/mocks"
 )
 
@@ -215,5 +217,110 @@ func TestMapWindowsAttributes(t *testing.T) {
 	t.Run("nil windows attributes won't map anything", func(t *testing.T) {
 		var wa []wincred.CredentialAttribute
 		assert.Empty(t, mapFromWindowsAttributes(wa))
+	})
+}
+
+func TestDeleteRemovesChunksAfterGap(t *testing.T) {
+	origList := listCredentials
+	origDelete := deleteGenericCredential
+	t.Cleanup(func() {
+		listCredentials = origList
+		deleteGenericCredential = origDelete
+	})
+
+	store := &keychainStore[*mocks.MockCredential]{
+		serviceGroup: "group",
+		serviceName:  "service",
+	}
+	targetID := secrets.MustParseID("alpha")
+	otherID := secrets.MustParseID("beta")
+
+	makeChunk := func(id secrets.ID, idx string) *wincred.Credential {
+		return &wincred.Credential{
+			TargetName: store.itemLabel(id.String()) + ":chunk:" + idx,
+			Attributes: []wincred.CredentialAttribute{
+				{Keyword: chunkIndexKey, Value: []byte(idx)},
+			},
+		}
+	}
+
+	t.Run("deletes chunks past a missing middle chunk and leaves unrelated entries", func(t *testing.T) {
+		stored := map[string]*wincred.Credential{
+			store.itemLabel(targetID.String()): {
+				TargetName: store.itemLabel(targetID.String()),
+				Attributes: []wincred.CredentialAttribute{
+					{Keyword: chunkCountKey, Value: []byte("3")},
+				},
+			},
+			// Chunk 1 is intentionally missing to simulate an interrupted rewrite.
+			store.itemChunkLabel(targetID, 0): makeChunk(targetID, "0"),
+			store.itemChunkLabel(targetID, 2): makeChunk(targetID, "2"),
+			// Unrelated chunk belonging to another secret must remain untouched.
+			store.itemChunkLabel(otherID, 0): makeChunk(otherID, "0"),
+			// Primary credential that merely shares the ":chunk:0" suffix without chunk:index must remain untouched.
+			store.itemLabel(targetID.String()) + ":chunk:00": {
+				TargetName: store.itemLabel(targetID.String()) + ":chunk:00",
+			},
+		}
+
+		listCredentials = func() ([]*wincred.Credential, error) {
+			out := make([]*wincred.Credential, 0, len(stored))
+			for _, c := range stored {
+				out = append(out, c)
+			}
+			return out, nil
+		}
+		deleteGenericCredential = func(target string) error {
+			if _, ok := stored[target]; !ok {
+				return wincred.ErrElementNotFound
+			}
+			delete(stored, target)
+			return nil
+		}
+
+		require.NoError(t, store.Delete(context.Background(), targetID))
+		assert.NotContains(t, stored, store.itemLabel(targetID.String()))
+		assert.NotContains(t, stored, store.itemChunkLabel(targetID, 0))
+		assert.NotContains(t, stored, store.itemChunkLabel(targetID, 2))
+		assert.Contains(t, stored, store.itemChunkLabel(otherID, 0))
+		assert.Contains(t, stored, store.itemLabel(targetID.String())+":chunk:00")
+	})
+
+	t.Run("handles empty credential manager", func(t *testing.T) {
+		listCredentials = func() ([]*wincred.Credential, error) {
+			return nil, wincred.ErrElementNotFound
+		}
+		var deleted []string
+		deleteGenericCredential = func(target string) error {
+			deleted = append(deleted, target)
+			return wincred.ErrElementNotFound
+		}
+
+		require.NoError(t, store.Delete(context.Background(), targetID))
+		assert.Equal(t, []string{store.itemLabel(targetID.String())}, deleted)
+	})
+
+	t.Run("continues past concurrent chunk deletion race", func(t *testing.T) {
+		listCredentials = func() ([]*wincred.Credential, error) {
+			return []*wincred.Credential{
+				makeChunk(targetID, "0"),
+				makeChunk(targetID, "2"),
+			}, nil
+		}
+		var deleted []string
+		deleteGenericCredential = func(target string) error {
+			deleted = append(deleted, target)
+			if target == store.itemChunkLabel(targetID, 0) {
+				return wincred.ErrElementNotFound
+			}
+			return nil
+		}
+
+		require.NoError(t, store.Delete(context.Background(), targetID))
+		assert.Equal(t, []string{
+			store.itemChunkLabel(targetID, 0),
+			store.itemChunkLabel(targetID, 2),
+			store.itemLabel(targetID.String()),
+		}, deleted)
 	})
 }
